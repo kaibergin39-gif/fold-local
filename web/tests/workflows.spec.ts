@@ -113,3 +113,22 @@ test('stop aborts the request and a subsequent run uses the selected workflow', 
   await expect(modal.getByLabel('Workflow result')).toHaveText(report)
   expect(calls).toEqual([{url:'/api/workflows/run',data:{kind:'brief',text:notes}}])
 })
+
+test('copy and new draft keep the source notes separate and preserve the original',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{
+    writeText:async (value:string)=>{document.body.dataset.clip=value},
+  }}))
+  const {button,unexpected}=await setup(page)
+  await button('Close dialog').click()
+  const original='Private transcript, do not forward. '+notes
+  await page.getByLabel('Message Fold').fill(original)
+  await page.getByRole('button',{name:'Workflows',exact:true}).click()
+  await button('Run workflow').click()
+  await button('Copy email').click()
+  await expect(page.locator('body')).toHaveAttribute('data-clip',draft)
+  await button('Use draft in chat').click()
+  await expect(page.getByLabel('Message Fold')).toHaveValue(draft)
+  await page.getByText('Draft · Original notes',{exact:true}).click()
+  await expect(page.getByLabel('Message Fold')).toHaveValue(original)
+  expect(unexpected).toEqual([])
+})

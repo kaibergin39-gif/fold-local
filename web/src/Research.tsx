@@ -24,13 +24,14 @@ function Limit({name, value, min, max, set}: {
 }
 
 type ApprovalProps = {
+  selection?:string
   draft?:ResearchJob
   disabled:boolean
   approve:(job:ResearchJob)=>void
   cancel:()=>void
 }
 
-export function ResearchApproval({draft, disabled, approve, cancel}: ApprovalProps) {
+export function ResearchApproval({draft, selection, disabled, approve, cancel}: ApprovalProps) {
   const [topic, setTopic] = useState(draft?.topic ?? '')
   const [searches, setSearches] = useState(draft?.searches ?? 2)
   const [pages, setPages] = useState(draft?.pages ?? 4)
@@ -39,6 +40,9 @@ export function ResearchApproval({draft, disabled, approve, cancel}: ApprovalPro
   const invalid = hasLink || normalized.length < 3 || normalized.length > 400
   return <div className="researchApproval">
     <p>Fold will plan searches, compare sources and write a cited report on this Mac.</p>
+    {selection && !topic && <button className="outline" type="button" onClick={()=>setTopic(selection)}>
+      Use selected text ({selection.length} characters)
+    </button>}
     <label htmlFor="topic">Research topic</label>
     <textarea id="topic" rows={3} autoFocus spellCheck={false} autoCorrect="off" autoComplete="off"
       value={topic} aria-describedby="topicHint" onChange={e => setTopic(e.target.value)}
@@ -46,7 +50,7 @@ export function ResearchApproval({draft, disabled, approve, cancel}: ApprovalPro
     <small id="topicHint" className={hasLink || normalized.length > 400 ? 'invalid' : ''}>
       {hasLink ? 'Enter a topic without links. Use Web to read a specific URL.' :
         normalized.length > 400 ? 'Shorten the topic to 400 characters.' :
-        'Use a public topic. Keep private details out of this field.'}</small>
+        'Only this topic will guide public searches. Leave out private details.'}</small>
     <div className="limitHead"><b>Browsing budget</b>
       <div className="segmented" role="group" aria-label="Budget presets">
         {presets.map(p => <button key={p.name} aria-pressed={searches === p.searches && pages === p.pages}

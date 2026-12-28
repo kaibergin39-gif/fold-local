@@ -32,6 +32,8 @@ class ComparisonPlan(BaseModel):
     first_subject: str = Field(description="Name of the first subject alone")
     second_subject: str = Field(description="Name of the second subject alone")
     context: str = Field(description="One or two words to disambiguate short names")
+    fields: list[str] = Field(default_factory=list, max_length=4,
+                              description="Comparison criteria copied verbatim from the topic, e.g. price, privacy")
     follow_ups: list[str] = Field(default_factory=list, max_length=2)
 
     def searches(self) -> list[str]:
@@ -81,9 +83,75 @@ def initial_query(query: str, topic: str) -> str:
     return query
 
 
-async def plan_queries(agent: Agent, job: ResearchRequest) -> list[str]:
+def _mentions(label: str, text: str) -> bool:
+    return bool(re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text, re.I))
+
+
+def _targets(plan: ComparisonPlan, topic: str) -> list[tuple[str, str]]:
+    """Track only names and criteria in the approved topic, never words supplied by a website."""
+    def literal(value):
+        return bool(re.fullmatch(r"[\w][\w .'+#/-]{0,59}", value) and _mentions(value, topic))
+
+    sides = [plan.first_subject.strip(), plan.second_subject.strip()]
+    if not all(map(literal, sides)) or sides[0].casefold() == sides[1].casefold():
+        return []
+    fields = [f.strip() for f in plan.fields if literal(f.strip())]
+    if not fields and (tail := re.search(r"\b(?:on|by|in terms of) (.+?)\s*[?.!]*$", topic, re.I)):
+        fields = [f.strip() for f in re.split(r",|\band\b", tail[1], flags=re.I) if literal(f.strip())]
+    return [(side, field) for side in sides for field in dict.fromkeys(["", *fields[:4]])]
+
+
+def _missing(targets, records):
+    """A mention on one side of a comparison cannot supply the other side's value."""
+    if not targets:
+        return []
+    gaps = set(targets)
+    sides = {side for side, _ in targets}
+    for title, text in records:
+        present = {side for side in sides if _mentions(side, title + " " + text)}
+        for side in present:
+            excerpt = text
+            if len(present) > 1:
+                # On a joint page, require proximity rather than page-wide overlap.
+                excerpt = " ".join(line for line in re.split(r"\n+|(?<=[.!?])\s+", text) if _mentions(side, line))
+            gaps.discard((side, ""))
+            for name, field in list(gaps):
+                if side == name and _mentions(field, excerpt):
+                    gaps.remove((name, field))
+    return [target for target in targets if target in gaps]
+
+
+def _cover(store: ResearchSources, ranking: list[int], targets) -> list[int]:
+    """Recover relevant search hits missed by the ranker before considering another query."""
+    if not targets:
+        return ranking
+    gaps = _missing(targets, ((s.title, s.text) for s in store.evidence(ranking)))
+    for i, hit in enumerate(store.sources, 1):
+        if not gaps:
+            break
+        if i not in ranking and i in store.unread() and any(
+                _mentions(side, hit.title + " " + hit.text) and (not field or _mentions(field, hit.text))
+                for side, field in gaps):
+            ranking = [*ranking[:7], i]
+            gaps = _missing(targets, ((s.title, s.text) for s in store.evidence(ranking)))
+    return ranking
+
+
+def _follow_up(gaps, pending: dict[int, str]) -> int:
+    # The sole output is a pre-existing, unused ID. Even a hostile excerpt can
+    # never introduce a new outbound query or address here.
+    def score(i):
+        return sum(_mentions(side, pending[i]) and (not field or _mentions(field, pending[i]))
+                   for side, field in gaps)
+
+    best = max(pending, key=score, default=0)
+    return best if best and score(best) else 0
+
+
+async def _plan(agent: Agent, job: ResearchRequest) -> tuple[list[str], list[tuple[str, str]]]:
     queries = []
-    comparison = job.searches >= 2 and _COMPARE.search(job.topic)
+    targets = []
+    comparison = _COMPARE.search(job.topic)
     schema = ComparisonPlan if comparison else SearchPlan
     try:
         result = await agent.run(
@@ -94,12 +162,18 @@ with many keywords. Start with the core subject using just two keywords, or an e
 For example, for a question about how heat pumps work in cold climates, start with "heat pumps".
 Use later queries for one specific angle at a time, keeping relevant dates, places or qualifiers.
 No URLs, questions or operators. For comparisons give the two exact
-names separately, with the shared domain as context. Use any remaining searches for another
+names separately, with the shared domain as context. Copy any requested fields exactly from
+the topic. Use an empty list if no criteria were named. Use any remaining searches for another
 perspective. For one subject, cover distinct aspects or check an independent source.""",
             model_settings=_DECISION_SETTINGS, usage_limits=UsageLimits(request_limit=2),
         )
         plan = result.output
-        for value in plan.searches() if isinstance(plan, ComparisonPlan) else plan.queries:
+        if isinstance(plan, ComparisonPlan):
+            targets = _targets(plan, job.topic)
+            searches = plan.searches() if job.searches >= 2 else [plan.first_subject + " " + plan.second_subject]
+        else:
+            searches = plan.queries
+        for value in searches:
             if not valid_query(value):
                 continue
             query = keywords(value)
@@ -114,7 +188,12 @@ perspective. For one subject, cover distinct aspects or check an independent sou
         if first != queries[0]:
             full = queries[0]
             queries = [first, *(q for q in queries[1:] if q.casefold() != first.casefold()), full]
-    return queries[:job.searches]
+    return queries[:job.searches], targets
+
+
+async def plan_queries(agent: Agent, job: ResearchRequest) -> list[str]:
+    queries, _ = await _plan(agent, job)
+    return queries
 
 
 def host(source) -> str:
@@ -210,54 +289,75 @@ async def research(agent: Agent, job: ResearchRequest):
 
     yield update("Planning searches", "Working locally from your topic")
     with agent.override(tools=[], toolsets=[], native_tools=[]):
-        pending = dict(enumerate(await plan_queries(agent, job), 1))
+        queries, targets = await _plan(agent, job)
+        pending = dict(enumerate(queries, 1))
     choice, ranking = 1, []
-    while choice in pending and store.searches_used < job.searches:
-        query = pending.pop(choice)
-        yield update(f"Search {store.searches_used + 1} of {job.searches}", query, search=1)
-        try:
-            await store.search(query)
-        except WebError as exc:
-            yield update("Search unavailable", str(exc))
-            if isinstance(exc, RateLimited):
-                pending.clear()
-        if _COMPARE.search(job.topic) and store.searches_used == 1 and 2 in pending:
-            # Compare both subjects together before ranking any results.
-            choice = 2
-            continue
-        if store.sources:
-            yield update("Evaluating sources", f"{len(store.sources)} results across all searches")
-        with agent.override(tools=[], toolsets=[], native_tools=[]):
-            ranking, choice = await review(agent, store, pending)
+    while True:
+        while choice in pending and store.searches_used < job.searches:
+            query = pending.pop(choice)
+            yield update(f"Search {store.searches_used + 1} of {job.searches}", query, search=1)
+            try:
+                await store.search(query)
+            except WebError as exc:
+                yield update("Search unavailable", str(exc))
+                if isinstance(exc, RateLimited):
+                    pending.clear()
+            if _COMPARE.search(job.topic) and store.searches_used == 1 and 2 in pending:
+                # Compare both subjects together before ranking any results.
+                choice = 2
+                continue
+            if store.sources:
+                yield update("Evaluating sources", f"{len(store.sources)} results across all searches")
+            with agent.override(tools=[], toolsets=[], native_tools=[]):
+                ranking, choice = await review(agent, store, pending)
+            if targets:
+                ranking = _cover(store, ranking, targets)
+                gaps = _missing(targets, ((s.title, s.text) for s in store.evidence(ranking)))
+                if follow_up := _follow_up(gaps, pending):
+                    yield update("Checking comparison coverage", "Using a planned search for a missing comparison")
+                    choice = follow_up
 
-    if not ranking:
-        yield packet(error="No usable search results. Check the activity, then try a broader topic.")
-        return
+        if not ranking:
+            yield packet(error="No usable search results. Check the activity, then try a broader topic.")
+            return
 
-    # Page text never goes to the planner. Selection comes from search hits
-    # only, and the worker independently checks every address and redirect.
-    for index in ranking:
-        if store.pages_used >= job.pages:
+        # Page text never goes to the planner. Selection comes from search hits
+        # only, and the worker independently checks every address and redirect.
+        while store.pages_used < job.pages:
+            index = next((i for i in ranking if i in store.unread()), None)
+            if index is None:
+                break
+            item = store.sources[index - 1]
+            yield update(f"Page {store.pages_used + 1} of {job.pages}", host(item) + " · " + item.title, page=1)
+            try:
+                await store.read(index)
+            except WebError as exc:
+                yield update("Page unavailable", str(exc))
+            ranking = _cover(store, ranking, targets)
+
+        # A full page can omit a detail from its search snippet. Recheck the
+        # excerpts that will actually reach the model before freezing citations.
+        evidence = store.evidence(ranking)
+        passages = select_passages(job.topic, evidence)
+        gaps = _missing(targets, ((c["title"], c["excerpt"]) for c in passages.values()))
+
+        choice = _follow_up(gaps, pending)
+        if not choice or store.searches_used >= job.searches:
             break
-        if index not in store.unread():
-            continue
-        item = store.sources[index - 1]
-        yield update(f"Page {store.pages_used + 1} of {job.pages}", host(item) + " · " + item.title, page=1)
-        try:
-            await store.read(index)
-        except WebError as exc:
-            yield update("Page unavailable", str(exc))
+        yield update("Checking comparison coverage", "Following up on a gap in the selected passages")
 
-    # Freeze numbering once, after redirects and selection. Cards, citations
-    # and exported Markdown refer to exactly this same ordered list.
-    evidence = store.evidence(ranking)
+    # Cards, citations and exported Markdown share this final order.
     read_count = sum(item.read for item in evidence)
-    passages = select_passages(job.topic, evidence)
+    unresolved = [(s, f) for s, f in gaps if not f or (s, "") not in gaps]
     yield packet(sources=source_cards(evidence, passages))
     excerpts = len(evidence) - read_count
     detail = (f"{read_count} {'page' if read_count == 1 else 'pages'} read · "
               f"{excerpts} search {'excerpt' if excerpts == 1 else 'excerpts'}")
     yield update("Comparing sources" if len(evidence) > 1 else "Checking evidence", detail)
-    report = await write_report(agent, job.topic, evidence, cards=passages)
+    report = await write_report(agent, job.topic, evidence, cards=passages, unresolved=unresolved, targets=targets)
+    if unresolved:
+        names = ", ".join(f"{side} ({field})" if field else side for side, field in unresolved)
+        report = ("### Unresolved comparison\n\nI couldn't verify these items in the selected passages "
+                  f"within your budget — {names}.\n\n" + report)
     yield packet(text=report)
     yield packet(done=True)

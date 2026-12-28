@@ -13,7 +13,8 @@ from .library import answer
 from .schedules import cancel_job, start_job
 from .retrieval import ProjectView
 from . import embeddings, vector_cache
-from .vault import Archive, Document, Project, Record, Schedule, Vault, find
+from .vault import (Archive, Commitment, Document, Project, Record, ReviewedTask,
+                    Schedule, TaskFields, Vault, find)
 
 router = APIRouter(prefix="/api/projects")
 
@@ -25,12 +26,19 @@ class Unlock(Record):
 
 class Command(Record):
     op: Literal["list", "choices", "lock", "new", "rename", "delete", "read", "add", "edit", "remove", "forget",
-                "search", "ask", "schedule", "run", "pause", "resume", "unschedule", "background"]
+                "search", "ask", "schedule", "run", "retry", "pause", "resume", "unschedule", "background",
+                "commitments", "change_action", "remove_action", "remind"]
     project: str = Field(default="", max_length=32)
     item: str = Field(default="", max_length=32)
     name: str = Field(default="", max_length=255)
     text: str = Field(default="", max_length=INDEX_LIMIT)
     kind: Literal["memory", "chat", "reminder", "ask", "meeting", "brief", "edit"] = "memory"
+    memory_type: Literal["fact", "style", "reference"] = "fact"
+    requires_memory: bool = False
+    revision: str = Field(default="", max_length=128)
+    rows: list[ReviewedTask] = Field(default_factory=list, max_length=20)
+    fields: TaskFields | None = None
+    version: int = Field(default=0, ge=0)
     due: float = Field(default=0, allow_inf_nan=False)
     repeat: Literal["once", "daily", "weekly"] = "once"
     enabled: bool = False
@@ -46,8 +54,9 @@ async def parse(request, cls, limit):
 
 def snapshot(v: Vault):
     return {"background": v.background, "projects": [
-        {"id": p.id, "name": p.name, "answers": p.answers,
+        {"id": p.id, "name": p.name, "answers": p.answers, "commitments": p.commitments,
          "items": [{"id": d.id, "name": d.name, "kind": d.kind, "added": d.added,
+                    "memory_type": d.memory_type, "requires_memory": d.requires_memory,
                     "size": len(d.text)} for d in p.items],
          "schedules": [{**s.model_dump(), "running": s.id in v.jobs} for s in p.schedules]}
         for p in v.data.projects]}
@@ -84,6 +93,55 @@ def add_item(v, pid, item):
         project.items.insert(0, item)
     v.commit(write)
     v.indexes.pop(pid, None)
+
+
+def reminder_text(task: Commitment):
+    return " · ".join(field for field in [task.task, task.owner, task.due] if field)
+
+
+def update_actions(project: Project, cmd: Command, cancel: list[str]):
+    if cmd.op == "commitments":
+        if not cmd.rows or len(project.commitments) + len(cmd.rows) > 500:
+            raise HTTPException(422, "Select actions to save. Up to 500 fit in one project.")
+        revision = clean(cmd.revision, 128)
+        used = {c.slot for c in project.commitments if c.revision == revision}
+        batch = []
+        for row in cmd.rows:
+            if row.slot in used:
+                raise HTTPException(409, "An action is already saved. Check the Actions tab.")
+            used.add(row.slot)
+            row.task = clean(row.task, 320)
+            batch.append(Commitment(**row.model_dump(), title=clean(cmd.name, 255), revision=revision))
+        project.commitments[0:0] = batch
+        return
+    item = find(project.commitments, cmd.item)
+    if item.version != cmd.version:
+        raise HTTPException(409, "This action changed. Reopen Actions before making another edit.")
+    linked = [job for job in project.schedules if job.commitment_id == item.id]
+    if cmd.op == "remind":
+        if item.completed or not time.time() < cmd.due < time.time() + 10 * 366 * 86400:
+            raise HTTPException(422, "Choose an open action and a future date within ten years.")
+        if any(not s.completed for s in linked):
+            raise HTTPException(409, "This action already has a reminder. Manage it in Schedules.")
+        if len(project.schedules) >= 20:
+            raise HTTPException(422, "Up to 20 tasks fit in one project.")
+        project.schedules.insert(0, Schedule(name=item.task[:80], kind="reminder", repeat="once",
+                                              text=reminder_text(item), due=cmd.due, commitment_id=item.id))
+        return
+    if cmd.op == "remove_action":
+        project.commitments.remove(item)
+    else:
+        if cmd.fields is None:
+            raise HTTPException(422, "Provide the reviewed action.")
+        item.task = clean(cmd.fields.task, 320)
+        item.owner, item.due, item.completed = cmd.fields.owner, cmd.fields.due, cmd.fields.completed
+        item.version += 1
+    for job in linked:
+        if cmd.op == "remove_action" or (item.completed and not job.completed):
+            project.schedules.remove(job)
+            cancel.append(job.id)
+        elif not job.completed:
+            job.name, job.text = item.task[:80], reminder_text(item)
 
 
 @router.post("/index")
@@ -156,8 +214,10 @@ async def manage(request: Request):
         return {"locked": True}
     if op == "choices":
         return {"semantic": embeddings.installed(), "projects": [
-            {"id": p.id, "name": p.name, "files": sum(d.kind != "memory" for d in p.items),
-             "memories": sum(d.kind == "memory" for d in p.items)} for p in data.projects]}
+            {"id": p.id, "name": p.name,
+             "files": sum(d.kind != "memory" and not d.requires_memory for d in p.items),
+             "memories": sum((d.kind == "memory" and d.memory_type != "reference") or d.requires_memory
+                             for d in p.items)} for p in data.projects]}
     if op == "list":
         return snapshot(v)
     if op == "background":
@@ -184,10 +244,15 @@ async def manage(request: Request):
     if op == "add":
         if cmd.kind not in ("memory", "chat"):
             raise HTTPException(422, "Choose a note or chat.")
-        add_item(v, pid, Document(name=clean(cmd.name, 120), text=clean(cmd.text, INDEX_LIMIT), kind=cmd.kind))
+        add_item(v, pid, Document(name=clean(cmd.name, 120), text=clean(cmd.text, INDEX_LIMIT), kind=cmd.kind,
+                                  memory_type=cmd.memory_type if cmd.kind == "memory" else "fact",
+                                  requires_memory=cmd.kind == "chat" and cmd.requires_memory))
         return snapshot(v)
-    if op == "run":
-        start_job(state, pid, find(project.schedules, cmd.item))
+    if op in ("run", "retry"):
+        job = find(project.schedules, cmd.item)
+        if op == "run" and job.failure:
+            raise HTTPException(409, "Retry the failed run first.")
+        start_job(state, pid, job, retry=op == "retry")
         return snapshot(v)
 
     cancel = []
@@ -201,6 +266,8 @@ async def manage(request: Request):
             d.projects.remove(p)
         elif op == "forget":
             p.answers.remove(find(p.answers, cmd.item))
+        elif op in ("commitments", "change_action", "remove_action", "remind"):
+            update_actions(p, cmd, cancel)
         elif op in ("remove", "edit"):
             item = find(p.items, cmd.item)
             if op == "edit":
@@ -208,6 +275,7 @@ async def manage(request: Request):
                     raise HTTPException(422, "Only personal memory can be edited.")
                 item.name = clean(cmd.name, 120)
                 item.text = clean(cmd.text, INDEX_LIMIT)
+                item.memory_type = cmd.memory_type
             else:
                 p.items.remove(item)
             # Remove historical excerpts and answers that cite the removed item.

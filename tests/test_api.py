@@ -42,6 +42,32 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             "/api/chat", headers=HEADERS, json={"messages": messages, **fields},
         )
 
+    async def test_exact_local_tools_do_not_queue_behind_generation(self):
+        requests = (
+            ({"role":"user", "text":"What is 15% of 20?"}, "Calculating", "= 3"),
+            ({"role":"user", "text":"Count words in the attachment.",
+              "file":{"name":"private.txt","text":SECRET}}, "Counting words", "3 words"),
+        )
+        with patch.object(api, "complete") as generate:
+            async with api.app.state.slot, asyncio.timeout(3):
+                for prompt, progress, answer in requests:
+                    response = await self.chat(prompt)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertNotIn(SECRET, response.text)
+                    events = [json.loads(row) for row in response.text.splitlines()]
+                    self.assertIn(progress, events[0]["progress"]["label"])
+                    self.assertIn(answer, events[1]["text"])
+                    self.assertTrue(events[-1]["done"])
+            generate.assert_not_called()
+
+    async def test_dense_conversation_reports_context_limit_without_reflecting_text(self):
+        with patch.object(api, "complete") as generate:
+            response = await self.chat({"role":"user", "text":SECRET + "猫"*18000})
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("context", response.text)
+            self.assertNotIn(SECRET, response.text)
+            generate.assert_not_called()
+
     async def test_status_reports_only_public_fields(self):
         for state in ("loading", "ready", "error"):
             api.app.state.model.state = state

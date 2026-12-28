@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext, ToolReturn
 
+from .claims import contradiction, owner_conflict, task_conflict
 from .web_tools import prepare_web_lookup
 
 
@@ -127,14 +128,23 @@ class Action(BaseModel):
 
     def checked(self, notes: list[str]) -> dict:
         # Never pass off generated text as a quotation or invent a name/deadline.
-        quote = self.source if self.source and any(self.source in text for text in notes) else None
+        quote = self.source or None
+        if quote and not any(quote in text and not contradiction(quote, text) for text in notes):
+            quote = None
 
         def supported(value: str | None) -> str | None:
             if value and quote and re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", quote, re.I):
                 return value
             return None
 
-        return {"task": self.task, "owner": supported(self.owner), "due": supported(self.due), "source": quote}
+        # The source line is safer than an invented verb, e.g. “approve” for “draft”.
+        task = self.task
+        if quote and task_conflict(task, quote):
+            task = quote if len(quote) <= 320 else "Review the original commitment"
+        owner = supported(self.owner)
+        if owner and quote and owner_conflict(owner, quote):
+            owner = None
+        return {"task": task, "owner": owner, "due": supported(self.due), "source": quote}
 
 
 class ActionList(BaseModel):

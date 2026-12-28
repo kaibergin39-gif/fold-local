@@ -1,7 +1,7 @@
 """Loopback HTTP boundary. Chat history belongs to the calling tab."""
 
 import asyncio
-from contextlib import AsyncExitStack, aclosing, asynccontextmanager
+from contextlib import AsyncExitStack, aclosing, asynccontextmanager, contextmanager
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -13,11 +13,13 @@ from pydantic import ValidationError
 from pydantic_ai.exceptions import ModelHTTPError
 
 from .agent import Chat, build_agent, complete, packet
+from .direct import direct_answer
+from .office import PROGRESS
 from .documents import MAX_FILE_BYTES, extract_text
 from .images import ImageRequest, installed, render
 from .research import research
 from .research_sources import ResearchRequest
-from .retrieval import ProjectView, follow_up, missing_evidence
+from .retrieval import ProjectView, clarify_ids, follow_up, missing_evidence
 from .runtime import HOST, MODEL, LocalModel
 from . import projects, workflows, connectors, voice
 from .schedules import run_clock
@@ -45,6 +47,7 @@ async def start_text():
 async def lifespan(application: FastAPI):
     application.state.stack = AsyncExitStack()
     application.state.slot = asyncio.Lock()
+    application.state.research_gate = asyncio.Lock()
     application.state.stopping = False
     application.state.vault = Vault(VAULT_FILE)
     clock = asyncio.create_task(run_clock(application.state))
@@ -175,6 +178,31 @@ async def read_document(request: Request):
     return {"name": name, "text": text}
 
 
+class ResearchModel:
+    """Reserve the device for inference only. HTTP reads never hold the model lock."""
+
+    def __init__(self, state):
+        self.state = state
+        self.options = {}
+
+    @contextmanager
+    def override(self, **options):
+        previous, self.options = self.options, {**self.options, **options}
+        try:
+            yield
+        finally:
+            self.options = previous
+
+    async def run(self, *args, **kwargs):
+        async with self.state.slot:
+            if self.state.stopping or self.state.model.state != "ready":
+                raise RuntimeError("Model unavailable")
+            # Image generation may have replaced the text agent during a page read.
+            agent = self.state.agent
+            with agent.override(**self.options):
+                return await agent.run(*args, **kwargs)
+
+
 @app.post("/api/research")
 async def start_research(request: Request):
     try:
@@ -183,16 +211,19 @@ async def start_research(request: Request):
         raise HTTPException(422, "Enter a public topic and approve the search and page limits.") from None
     if app.state.model.state != "ready":
         raise HTTPException(503, "Wait for Neutrino-2 to be ready and approve the run again.")
-    if app.state.slot.locked():
+    if app.state.slot.locked() or app.state.research_gate.locked():
         raise HTTPException(409, "Wait for the current model operation to finish.")
 
     async def generate():
         try:
-            async with app.state.slot:
-                if app.state.model.state != "ready":
+            if app.state.research_gate.locked():
+                yield packet(error="Another research run is active. Review the budget and try again.")
+                return
+            async with app.state.research_gate:
+                if app.state.stopping or app.state.model.state != "ready":
                     yield packet(error="The model is restarting. Review the budget and try again.")
                     return
-                async with aclosing(research(app.state.agent, job)) as events:
+                async with aclosing(research(ResearchModel(app.state), job)) as events:
                     async for part in events:
                         yield part
         except Exception as exc:
@@ -209,6 +240,8 @@ async def chat(request: Request):
     except ValidationError as exc:
         if any(e["loc"][:1] == ("web",) for e in exc.errors(include_input=False)):
             raise HTTPException(422, "Use a public HTTPS link or a search up to 300 characters.") from None
+        if any("Estimated context limit" in e["msg"] for e in exc.errors(include_input=False)):
+            raise HTTPException(422, "This text may exceed the model’s context. Shorten it or split the attachment.") from None
         # Keep Pydantic from reflecting document text in validation errors.
         raise HTTPException(422, "Check your message or start a shorter chat. The limit is 64,000 characters.") from None
     view = None
@@ -219,6 +252,15 @@ async def chat(request: Request):
 
     async def generate():
         try:
+            if not (view or data.web or data.page_context or data.mode != "chat"):
+                latest = data.messages[-1]
+                direct = direct_answer(latest.text, latest.file.text if latest.file else None)
+                if direct:
+                    tool, answer = direct
+                    yield packet(progress=PROGRESS[tool])
+                    yield packet(text=answer)
+                    yield packet(done=True)
+                    return
             queued = app.state.slot.locked()
             if queued:
                 yield packet(progress={"label": "Waiting for another task on this Mac",
@@ -233,12 +275,15 @@ async def chat(request: Request):
                 if view:
                     view.check()
                     yield packet(progress={"label": "Searching this project", "detail": "On this Mac"})
-                    hits = await view.search(follow_up(data.messages), memory=data.project.memory,
+                    query = follow_up(data.messages)
+                    hits = await view.search(query, memory=data.project.memory,
                                              overview=True, chat=True)
                     context = hits.context(view.project)
                     yield packet(projectContext=context)
                     view.check()
-                    if not hits.passages and (message := missing_evidence(data.messages, data.project.memory)):
+                    message = (clarify_ids(query, hits.passages) if hits.passages
+                               else missing_evidence(data.messages, data.project.memory))
+                    if message:
                         yield packet(text=message)
                         view.check()
                         yield packet(done=True)

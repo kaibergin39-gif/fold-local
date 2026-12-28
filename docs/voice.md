@@ -16,6 +16,7 @@ Get everyone's permission before recording. Fold captures microphone audio. To w
 Keep the Voice panel open while recording or transcribing. Fold shows progress as the local model returns passages. If another task is using the model slot, Fold waits for it to finish. You can stop transcription and keep the text already received.
 
 - **Edited text** downloads the current transcript. **Original with times** downloads the original speech recognition output with approximate start times, including passages you edited or removed. Check which version you are sharing.
+- **Find actions** opens a fresh action-items draft with just the selected text or transcript. Send it locally, check the quotes, then choose **Review & save tasks**. The original composer stays separate.
 - **Meeting notes** puts a request for decisions, open questions and commitments in the composer alongside the transcript. You can review it before sending.
 - Select a passage in the transcript to use just that text with **Insert selection** or **Meeting notes**. For a meeting that exceeds the available chat space, download the full text first. Chat accepts up to 24,000 characters including your existing draft and the notes prompt.
 - If transcription of a microphone recording fails or you stop it early, **Save recording** can preserve the captured audio for another attempt. Closing Voice releases its local copy. Fold does not keep a recording history.

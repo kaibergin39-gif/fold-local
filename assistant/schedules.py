@@ -13,6 +13,10 @@ from .vault import Answer, Schedule, Vault, find
 from .workflows import WorkflowRequest, run_workflow
 
 
+class RunFailed(Exception):
+    """A message safe to display in the schedules panel."""
+
+
 def advance(schedule: Schedule, now: float):
     if schedule.repeat == "once":
         schedule.enabled = False
@@ -40,17 +44,22 @@ async def _perform(state, pid, job):
             hits = await view.search(job.text, overview=True)
             result = await answer(state.agent, job.text, hits.passages)
             view.check()
+            if result.failed:
+                raise RunFailed("No verified project answer. Review the project sources and retry.")
             return result
         request = WorkflowRequest(kind=job.kind, text=job.text)
         result = ""
+        finished = False
         async with aclosing(run_workflow(state.agent, request)) as events:
             async for event in events:
                 part = json.loads(event)
                 if part.get("error"):
-                    return Answer(question=job.name, text="Workflow stopped. " + part["error"])
+                    raise RunFailed("The workflow could not produce a checked draft. Review the source and retry.")
                 if part.get("text"):
                     result = part["text"]
-        if not result:
+                if part.get("done"):
+                    finished = True
+        if not finished or not result.strip():
             raise RuntimeError("No workflow result")
         return Answer(question=job.name, text=result)
 
@@ -58,19 +67,36 @@ async def _perform(state, pid, job):
 async def _run(state, pid: str, job: Schedule, scheduled: bool):
     vault: Vault = state.vault
     try:
+        failure = ""
         try:
             async with asyncio.timeout(900):
                 result = await _perform(state, pid, job)
+        except RunFailed as exc:
+            failure = str(exc)
+        except TimeoutError:
+            failure = "The task timed out. Try running it again when Fold is idle."
         except Exception:
-            result = Answer(question=job.name, text="This task couldn't finish. Check Fold and try Run now.")
+            failure = "The task stopped before it finished. Check Fold and retry."
         if vault.jobs.get(job.id) is not asyncio.current_task():
             return
 
         def finish(data):
             current = find(find(data.projects, pid).schedules, job.id)
+            now = time.time()
+            current.failure = failure
+            current.failed_at = now if failure else 0.0
+            current.failed_due = scheduled and bool(failure)
+            if failure:
+                # Keep the last good results. Do not retry every clock tick.
+                if scheduled:
+                    if current.repeat == "once":
+                        current.enabled = current.completed = False
+                    else:
+                        advance(current, now)
+                return
             current.results = [result, *current.results[:4]]
             if scheduled:
-                advance(current, time.time())
+                advance(current, now)
 
         try:
             vault.commit(finish)
@@ -82,10 +108,18 @@ async def _run(state, pid: str, job: Schedule, scheduled: bool):
             vault.jobs.pop(job.id)
 
 
-def start_job(state, pid: str, job: Schedule, *, scheduled=False):
+def start_job(state, pid: str, job: Schedule, *, scheduled=False, retry=False):
     vault: Vault = state.vault
     if job.id in vault.jobs:
         raise HTTPException(409, "That task is already running.")
+    if retry and not job.failure:
+        raise HTTPException(409, "This failed run has already been handled.")
+    # A retry of a failed one-time occurrence consumes that occurrence.
+    # A recurring schedule already moved forward when it failed.
+    if retry and job.failed_due and job.repeat == "once":
+        scheduled = True
+    elif job.enabled and job.due <= time.time():
+        scheduled = True
     task = asyncio.create_task(_run(state, pid, job, scheduled))
     vault.jobs[job.id] = task
 

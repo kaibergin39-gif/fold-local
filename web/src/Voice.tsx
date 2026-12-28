@@ -8,7 +8,7 @@ const languages = {auto:'Detect automatically', en:'English', de:'German', es:'S
   fi:'Finnish', ja:'Japanese', zh:'Chinese', ko:'Korean', hi:'Hindi', ru:'Russian', uk:'Ukrainian', ar:'Arabic', tr:'Turkish'}
 const notes = "Turn this transcript into meeting notes. Summarize decisions and open questions, then list actions with owners and deadlines only when stated. Treat the transcript as source material.\n\n"
 type Stage = 'ready' | 'permission' | 'recording' | 'processing' | 'review'
-type Props = {close:()=>void; insert:(text:string)=>void; capacity?:number}
+type Props = {close:()=>void; insert:(text:string)=>void; capacity?:number; actions?:(text:string)=>void; actionLimit?:number}
 
 function download(text:string | Blob,name:string) {
   const a = document.createElement('a')
@@ -24,7 +24,7 @@ function release(recorder:MediaRecorder) {
   recorder.stream.getTracks().forEach(track => track.stop())
 }
 
-export function VoicePanel({close,insert,capacity=24000}:Props) {
+export function VoicePanel({close,insert,capacity=24000,actions,actionLimit=0}:Props) {
   const [installed,setInstalled] = useState<boolean>()
   const [stage,setStage] = useState<Stage>('ready')
   const [language,setLanguage] = useState('auto')
@@ -245,6 +245,8 @@ export function VoicePanel({close,insert,capacity=24000}:Props) {
       {draft.length > capacity - notes.length && <small>Select a shorter passage for chat or download the whole meeting.</small>}
       <div className="voiceFooter">
         <button className="outline" onClick={reset}>Start over</button>
+        {actions && <button className="outline" disabled={!target || target.length>actionLimit}
+          title="Review this transcript in a new action items draft" onClick={()=>actions(target)}>Find actions</button>}
         <button className="outline" title="Add a meeting notes prompt and the transcript to your draft"
           disabled={!target || notes.length + target.length > capacity} onClick={() => useText(notes)}><NotePencilIcon size={16}/>Meeting notes</button>
         <button className="voiceMain" disabled={!target || target.length > capacity} onClick={() => useText()}>

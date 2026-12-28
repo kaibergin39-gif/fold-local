@@ -12,8 +12,8 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 | --- | --- |
 | Chat and writing | Draft, rewrite, translate or summarize. Choose **Brief**, **Balanced** or **Detailed**, or turn on **Think** for more reasoning time. |
 | Documents and tools | Attach TXT, Markdown, CSV, DOCX or text-based PDF files. Search passages, count words and run calculations. |
-| [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export it as CSV. |
-| [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Open citations to see the original text. |
+| [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export CSV, save selected tasks in an encrypted project, set reminders and draft follow-ups. |
+| [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open citations to check the original text. |
 | [Web and research](docs/previews/research-report.png) | Search the web or read a public page. For a cited report, approve a search and page budget, then let Fold compare sources. |
 | [Workflows](docs/workflows.md) | Run specialist agents to draft a meeting follow-up, write a brief or edit a document. Inspect progress, source checks and built-in quality tests. |
 | [MCP connectors](docs/connectors.md) | Approve read-only tools to shift deadlines, count weekdays, find text and profile CSV files. Revoke permissions at any time. |
@@ -53,8 +53,8 @@ Double-click **Stop Fold.command** to shut down Fold. Next time, double-click **
 
 ## Try it
 
-1. Choose **Attach** and select the included [Office move.txt](docs/Office%20move.txt). Choose **Action items** and press **Return**.
-2. Check the source quotes, then ask “Draft a two-sentence reminder for Jacob about Friday.”
+1. Choose **Try a meeting** and press **Return**. For your own notes, choose **Action items** and paste or attach them.
+2. Check the source quotes and choose **Review & save tasks**. Reopen them under **Projects → Actions** and choose **Draft follow-up**.
 3. To reuse files and preferences across chats, choose **Project**, create an encrypted vault and add a file or memory. Select **Use project in chat**. You can switch **Personal memory** off independently.
 
 ## Privacy
@@ -62,3 +62,5 @@ Double-click **Stop Fold.command** to shut down Fold. Next time, double-click **
 **Save important chats to a project before refreshing or closing the tab.** Unsaved chats disappear. Keep your vault passphrase safe. Fold has no password recovery.
 
 Model inference stays on your Mac. When you approve **Web** or **Research**, Fold sends queries to Mwmbl or requests pages from public websites. Keep private details out of the web field and research topic. Fold excludes project context from these requests.
+
+See [quality checks and model comparison](docs/quality.md) for what Fold verifies and where it can still make mistakes.

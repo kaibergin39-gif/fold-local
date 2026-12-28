@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftIcon, ArrowUpRightIcon, CheckCircleIcon, CircleNotchIcon, DownloadSimpleIcon,
   FileTextIcon, FlaskIcon, NotePencilIcon, PaperclipIcon, PlayIcon, StopIcon, UsersThreeIcon,
   WarningCircleIcon } from '@phosphor-icons/react'
+import type { ActionItem } from './ActionItems'
 import { readDocument, type Progress } from './client'
 import './workflows.css'
 
@@ -32,11 +33,11 @@ type Kind = keyof typeof plans
 type Evaluation = {checks:Record<string,boolean>; excerpts:number; omitted:number; revised:boolean}
 type Case = {name:string; passed:boolean; detail:string; source:string; draft:string}
 type Score = {passed:number; total:number}
-type Result = {text:string; draft:string}
+type Result = {text:string; draft:string; actions?:ActionItem[]; revision:string}
 type Event = Partial<Result> & {
   progress?:Progress; evaluation?:Evaluation; case?:Case; score?:Score; done?:boolean; error?:string
 }
-type Props = {initial:string; insert:(text:string)=>void; close:()=>void}
+type Props = {onReview:(items:ActionItem[],source:string,revision:string)=>void; initial:string; insert:(text:string)=>void; close:()=>void}
 
 async function stream(path:string, body:object, signal:AbortSignal, receive:(event:Event)=>void) {
   const response = await fetch('/api/workflows/' + path, {
@@ -132,7 +133,8 @@ function Running({log, stop}: {log:Progress[]; stop:()=>void}) {
   </div>
 }
 
-export function WorkflowsPanel({initial, insert, close}: Props) {
+export function WorkflowsPanel({initial, insert, close, onReview}: Props) {
+  const [copy,setCopy]=useState('')
   const [kind, setKind] = useState<Kind>('meeting')
   const [text, setText] = useState(initial)
   const [reading, setReading] = useState(false)
@@ -169,6 +171,7 @@ export function WorkflowsPanel({initial, insert, close}: Props) {
     const handle = new AbortController()
     controller.current = handle
     reset()
+    setCopy('')
     setActive(true)
     try {
       const data = tests ? {} : {kind, text:text.trim()}
@@ -179,7 +182,7 @@ export function WorkflowsPanel({initial, insert, close}: Props) {
         if (part.case) setCases(previous => [...previous, part.case!])
         if (part.score) {setScore(part.score); finished = true}
         if (part.text && part.draft) {
-          setResult({text:part.text, draft:part.draft})
+          setResult({text:part.text, draft:part.draft,actions:part.actions,revision:crypto.randomUUID()})
           finished = true
         }
       })
@@ -203,9 +206,15 @@ export function WorkflowsPanel({initial, insert, close}: Props) {
       </div>
       {review && <Checks review={review}/>}
       <div className="wfResult" tabIndex={0} role="region" aria-label="Workflow result">{result.text}</div>
-      <div className="confirm">
+      {copy && <small role="status">{copy}</small>}
+      <div className="confirm draftActions">
         <button className="outline" onClick={reset}><ArrowLeftIcon/>Back</button>
-        <button className="wfPrimary" onClick={() => { insert(result.draft + '\n\n'); close() }}>
+        {!!result.actions?.length && <button className="outline" onClick={()=>onReview(result.actions!,'Meeting notes',result.revision)}>Review tasks</button>}
+        <button className="outline" onClick={async()=>{
+          try {await navigator.clipboard.writeText(result.draft.trim());setCopy('Copied the draft only.')}
+          catch {setCopy('Clipboard unavailable. Select the draft to copy it.')}
+        }}>{kind==='meeting'?'Copy email':'Copy draft'}</button>
+        <button className="wfPrimary" title="Open in new draft" onClick={() => {insert(result.draft.trim()); close()}}>
           Use draft in chat<ArrowUpRightIcon/>
         </button>
       </div>

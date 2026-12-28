@@ -2,9 +2,12 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { ArrowUpRightIcon, BookmarkSimpleIcon, BrainIcon, ChatCircleIcon, CheckIcon, CpuIcon,
   ImageIcon, LightningIcon, MagnifyingGlassIcon, MoonIcon, MountainsIcon, ShieldCheckIcon, SunIcon,
   TrashIcon, XIcon } from '@phosphor-icons/react'
-import { type Chat, type Depth, type ResearchJob, type State, title } from './client'
+import { type Chat, type Depth, type ResearchJob, type State, snapshotTurns, title } from './client'
+import type { BudgetReview } from './contextBudget'
+import type { Review } from './Commitments'
+import type { ActionItem } from './ActionItems'
 import { ResearchApproval } from './Research'
-import { prompts } from './prompts'
+import { actionPrompt, prompts } from './prompts'
 import { conversationText, type ChatScope } from './projectApi'
 import { ConnectorsPanel } from './Connectors'
 
@@ -13,7 +16,7 @@ const WorkflowsPanel=lazy(()=>import('./Workflows').then(m=>({default:m.Workflow
 const VoicePanel=lazy(()=>import('./Voice').then(m=>({default:m.VoicePanel})))
 
 const panelTitles = {
-  projects:'Projects', schedules:'Schedules', saveProject:'Save chat to a project',
+  context:'Review chat context', review:'Review commitments', projects:'Projects', schedules:'Schedules', saveProject:'Save chat to a project',
   workflows:'Workflows', connectors:'Connectors', voice:'Voice',
   search: 'Search chats', saved: 'Saved replies', prompts: 'Prompt library',
   settings: 'Settings', privacy: 'On-device privacy', model: 'Local model',
@@ -28,6 +31,13 @@ export const labels = {
 
 interface Props {
   chooseChat: (scope:ChatScope) => void
+  pending?:BudgetReview
+  confirmContext:(choice:'compact'|'latest')=>void
+  selection?:string
+  review?:Review
+  reviewItems:(items:ActionItem[], source:string, revision:string)=>void
+  draftTasks:(items:ActionItem[],project:{id:string,name:string})=>void
+  openDraft:(text:string,actions?:boolean)=>void
   panel: Panel
   busy: boolean
   researchDraft?: ResearchJob
@@ -80,7 +90,7 @@ function Modal({heading, close, children,wide}: {heading: string; close: () => v
 }
 
 export function Panels({panel, dismiss, chats, select, insert, state, think, setThink, detail, setDetail, dark, setDark, researchDraft, approveResearch, busy,
-  scenery, setScenery, clear, confirm, current, insertLocal, attachLocal, chooseChat}: Props) {
+  scenery, setScenery, clear, confirm, current, insertLocal, attachLocal, chooseChat, review, reviewItems, draftTasks, openDraft, selection, pending, confirmContext}: Props) {
   const [query, setQuery] = useState('')
   const depth = <div className="depthChoice">
     <b>Answer depth</b>
@@ -98,16 +108,34 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
   const matching = chats.filter(chat => chat.turns.some(t =>
     [t.prompt, t.answer, t.file?.name].some(s => s?.toLowerCase().includes(query.trim().toLowerCase()))))
 
-  const project=['projects','schedules','saveProject'].includes(panel)
+  const snapshot = {...current,turns:snapshotTurns(current)}
+  const project=['projects','schedules','saveProject','review'].includes(panel)
   return <Modal heading={panelTitles[panel]} close={dismiss} wide={project || ['voice','workflows','connectors'].includes(panel)}>
+    {panel==='context' && pending && <>
+      <p>This request would use about <b>{pending.estimated.toLocaleString()} tokens</b>. Fold allows about {pending.available.toLocaleString()} for the conversation and keeps {pending.reserve.toLocaleString()} for your reply. There’s also a 64,000 character limit and room for 50 earlier exchanges.</p>
+      {pending.tooLarge ? <p>Shorten the latest message or split the attachment. Your original stays in this tab.</p> : <>
+        <p>Your latest message and attachment stay intact. {pending.omitted>0 && <>Fold will leave out {pending.omitted} older {pending.omitted===1?'exchange':'exchanges'}. </>}
+        {pending.excerpts.length>0 && 'Older files will use these excerpts. Counts and summaries may be incomplete. '}The originals stay in this tab.</p>
+        {pending.excerpts.map((file,i)=><details key={i} className="excerptPreview"><summary>{file.name}</summary>{file.text}</details>)}
+      </>}
+      <div className="confirm draftActions">
+        <button className="outline" onClick={dismiss}>{pending.tooLarge?'Back to draft':'Cancel'}</button>
+        {!pending.tooLarge && <>
+          <button className="outline" disabled={busy} onClick={()=>confirmContext('latest')}>Send latest only</button>
+          {pending.compact.length>1 && <button className="outline" disabled={busy} onClick={()=>confirmContext('compact')}>
+            {pending.excerpts.length?'Send with excerpts':'Send shorter history'}</button>}
+        </>}
+      </div>
+    </>}
     <Suspense fallback={<p role="status">Opening…</p>}>
       {project && <ProjectsPanel initial={panel==='schedules'?'schedule':panel==='saveProject'?'save':'library'}
-        chooseChat={busy ? undefined : chooseChat} chatName={title(current)} chatText={conversationText(current)} insert={insertLocal} attach={attachLocal}/>}
-      {panel==='workflows' && <WorkflowsPanel initial={current.draft || current.file?.text || ''} insert={insertLocal} close={dismiss}/>}
-      {panel==='voice' && <VoicePanel capacity={Math.max(0,24000-current.draft.length-2)} insert={insertLocal} close={dismiss}/>}
+        chooseChat={busy ? undefined : chooseChat} chatName={title(snapshot)} chatText={conversationText(snapshot)}
+        chatScope={current.project} review={panel==='review'?review:undefined} onDraft={draftTasks} insert={insertLocal} attach={attachLocal}/>}
+      {panel==='workflows' && <WorkflowsPanel initial={current.draft || current.file?.text || ''} insert={openDraft} onReview={reviewItems} close={dismiss}/>}
+      {panel==='voice' && <VoicePanel actions={text=>openDraft(actionPrompt.prompt+text,true)} actionLimit={24000-actionPrompt.prompt.length} capacity={Math.max(0,24000-current.draft.length-2)} insert={insertLocal} close={dismiss}/>}
     </Suspense>
     {panel==='connectors' && <ConnectorsPanel insert={insertLocal} close={dismiss}/>}
-    {panel === 'research' && <ResearchApproval draft={researchDraft} disabled={busy || state !== 'ready'}
+    {panel === 'research' && <ResearchApproval draft={researchDraft} selection={selection} disabled={busy || state !== 'ready'}
       approve={approveResearch} cancel={dismiss}/>}
     {panel === 'search' && <>
       <label className="searchbox"><MagnifyingGlassIcon /><input placeholder="Search in this tab" type="search"

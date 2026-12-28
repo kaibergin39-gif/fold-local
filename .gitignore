@@ -21,3 +21,6 @@ web/playwright-report/
 *.m4a
 *.pem
 *.key
+
+# Local product reviews, exports and evaluation reports
+/output/

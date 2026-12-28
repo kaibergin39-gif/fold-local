@@ -81,6 +81,8 @@ type Props = {
   busy: boolean
   target?: string
   toggleSaved: (id: string) => void
+  reviewActions:(turn:Turn)=>void
+  draftActions:(turn:Turn)=>void
   updateActions: (id: string, actions: ActionItem[]) => void
   prepare: Prepare
   reviewWeb: ReviewWeb
@@ -90,7 +92,7 @@ type Props = {
   retry?: () => void
 }
 
-export function Conversation({chat, active, busy, toggleSaved, retry, target, updateActions, prepare, reviewWeb, reviewBudget, askPage, expand}: Props) {
+export function Conversation({chat, active, busy, toggleSaved, retry, target, reviewActions, draftActions, updateActions, prepare, reviewWeb, reviewBudget, askPage, expand}: Props) {
   const area = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const openedReport = useRef<string | undefined>(undefined)
@@ -116,19 +118,24 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, up
     // Source-based replies arrive as one block. Keep their opening in view
     // instead of scrolling straight past the answer to the bibliography.
     const last = chat.turns.at(-1)
-    if ((last?.research || last?.web || last?.page || last?.projectContext) && last.answer && openedReport.current !== last.id) {
+    if ((last?.research || last?.web || last?.page || last?.projectContext) && last.answer) {
+      // A late scroll event from the progress list must not restart auto-follow
+      // when the Markdown layout or action buttons finish rendering.
+      const firstDisplay = openedReport.current !== last.id
       openedReport.current = last.id
-      if (follow.current) {
-        follow.current = false
-        document.getElementById(last.id)?.querySelector('.response')?.scrollIntoView({block:'start'})
-      }
+      const response = document.getElementById(last.id)?.querySelector('.response')
+      const inView = response && response.getBoundingClientRect().top < el.getBoundingClientRect().bottom
+      const showStart = !target && (follow.current || inView)
+      follow.current = false
+      if (firstDisplay && showStart) response?.scrollIntoView({block:'start'})
       return
     }
+    openedReport.current = undefined
     if (follow.current) el.scrollTop = el.scrollHeight
   }, [chat.turns, active, target])
   return <div className="conversation" role="log" aria-label="Conversation" ref={area} onScroll={e => {
     const el = e.currentTarget
-    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+    follow.current = !openedReport.current && el.scrollHeight - el.scrollTop - el.clientHeight < 60
   }}>
     <div className="thread">
       {chat.turns.map((t, i) => <section key={t.id} id={t.id}>
@@ -151,6 +158,10 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, up
             </div>}
             {!t.activity && !t.answer && active === t.id && <div className="waiting" role="status">Working locally<span/><span/><span/></div>}
             {t.actions && <ActionItems items={t.actions} onChange={items => updateActions(t.id,items)}/>}
+            {!!t.actions?.length && !t.privateHistory && !active && <div className="taskShortcuts">
+              <button className="outline" disabled={busy} onClick={()=>reviewActions(t)}>Review &amp; save tasks</button>
+              <button className="outline" disabled={busy || !t.actions.some(a=>!a.completed)} onClick={()=>draftActions(t)}>Draft follow-up</button>
+            </div>}
             {t.image && <ImageResult picture={t.image} turn={t} prepare={prepare}/>}
             {!t.image && !t.actions && t.answer && <div className="markdown">
               <Suspense fallback={t.answer}><FormattedReply answer={t.answer} sources={t.sources}
@@ -173,7 +184,7 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, up
                   onClick={() => download(withSources(t), true)}><DownloadSimpleIcon/>Download report</button> :
                   !t.image && <button className="icon" title="Download Markdown" aria-label="Download Markdown"
                   onClick={() => download(withSources(t))}><DownloadSimpleIcon/></button>}
-                <button className={'icon' + (t.saved ? ' selected' : '')} title={t.saved ? 'Unsave reply' : 'Save reply in this tab'}
+                <button className={'icon' + (t.saved ? ' selected' : '')} title={t.saved ? 'Unsave reply' : 'Bookmark in this tab only'}
                   aria-label={t.saved ? 'Unsave reply' : 'Save reply'} onClick={() => toggleSaved(t.id)}>
                   <BookmarkSimpleIcon weight={t.saved ? 'fill' : 'regular'}/></button>
               </>}

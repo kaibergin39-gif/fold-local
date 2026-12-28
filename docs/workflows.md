@@ -10,7 +10,7 @@ Choose **Workflows** in Fold. The source box starts with your unsent chat draft 
 
 Choose **Run workflow**. Fold shows the current role, step and elapsed time. The model handles one job at a time. If another task is running, yours will wait. **Stop** cancels the request and keeps your source available in the dialog. Closing the dialog ends that interactive run and discards its temporary results.
 
-**Download** saves the full result as a plain-text file, including supporting material where available. **Use draft in chat** places only the generated draft into the local composer for further editing. Check the combined draft before you send. **Back** returns to the source box. To repeat a workflow on a schedule, use the separate project scheduling controls.
+**Download** saves the full result as a plain-text file, including supporting material where available. **Copy email** copies just the message. **Use draft in chat** opens a fresh draft and leaves the original composer intact. For meetings, **Review tasks** opens the project review screen. Check names, assignments and dates before using a draft. **Back** returns to the source box. To repeat a workflow on a schedule, use the separate project scheduling controls.
 
 ## What Fold checks
 

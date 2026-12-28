@@ -161,7 +161,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .94 }
 .composer .file { margin: 0 0 10px 4px; max-width: calc(100% - 8px) }
 .file button { padding: 3px }
 
-.conversation { overflow-y: auto; flex: 1; scrollbar-gutter: stable both-edges; padding: 0 28px }
+.conversation { overflow-anchor: none; overflow-y: auto; flex: 1; scrollbar-gutter: stable both-edges; padding: 0 28px }
 .thread { max-width: 740px; margin: 0 auto; padding: 16px 0 22px }
 section { scroll-margin-block: 20px }
 section + section { margin-top: 30px }
@@ -333,3 +333,14 @@ aside h3 { margin-top:19px }
 }
 dialog.wide { width:min(680px, calc(100% - 24px)); max-height:91dvh; overscroll-behavior:contain }
 dialog.wide .dialogHead { margin-bottom:15px }
+.taskShortcuts, .confirm.draftActions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px }
+.taskShortcuts .outline, .confirm.draftActions .outline { padding-inline:12px; font-size:13px }
+
+.excerptPreview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; line-height: 1.55; font-size: 13px; padding: 8px 0 }
+.excerptPreview summary { cursor:pointer; font-weight:550 }
+
+.draftHeading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin:0 6px 18px }
+.draftHeading h2 { font-size:22px; margin:0 0 4px; letter-spacing:-.03em }
+.draftHeading small { color:var(--muted); line-height:1.55 }
+.draftHeading button { font-size:14px; background:var(--bg) }
+.draftHeading + .composer > textarea { min-height:min(260px,38dvh); max-height:47dvh }

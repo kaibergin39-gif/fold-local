@@ -300,3 +300,62 @@ class WebAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.calls)
         self.assertEqual(packets[-1], {"error": "The page is unavailable."})
         self.assertFalse(any(key in p for p in packets for key in ("text", "sources", "done")))
+
+    async def test_unverified_page_summary_shows_only_cited_original_passages(self):
+        article = ("The station reopened in June 2020. Amina and Val opened the new ticket office.\n\n"
+                   "See [untrusted](https://example.net/) for more information.")
+        self.lookup.return_value = [WebSource(url=PAGE["value"], title="City station", text=article)]
+        question = {"role": "user", "text": "Summarize this page."}
+        packets = await self.web_packets(Chat(messages=[question], web=PAGE),
+                                         "It opened in 1999. [1]", "The station opened in 1998. [1]")
+        answer = packets[-2]["text"]
+        self.assertIn("couldn’t verify", answer)
+        self.assertIn("The station reopened in June 2020.", answer)
+        self.assertIn("Amina and Val", answer)
+        self.assertIn("[1]", answer)
+        for unsupported in ("1999", "1998", "example.net"):
+            self.assertNotIn(unsupported, answer)
+        self.assertEqual(packets[-1], {"done": True})
+        self.assertEqual(self.lookup.await_count, 1)
+
+    async def test_recovery_for_local_copy_uses_question_and_keeps_adjacent_context(self):
+        article = ("This is the opening paragraph about the venue and its history.\n\n"
+                   "Rory announced the platform change. The crew then boarded the train.")
+        question = {"role": "user", "text": "Who announced the platform change?"}
+        chat = Chat(messages=[question], page_context={"title":"Venue", "text":article})
+        packets = await self.web_packets(chat, "It was in 2001. [1]", "It was in 2002. [1]")
+        answer = packets[-2]["text"]
+        self.assertIn("Rory announced the platform change. The crew then boarded the train.", answer)
+        self.assertNotIn("opening paragraph", answer)
+        self.assertIn("[1]", answer)
+        self.lookup.assert_not_awaited()
+
+    async def test_default_page_summary_has_a_depth_target_and_respects_custom_scope(self):
+        for depth, question, target in [
+            ("brief", "Summarize this page.", "up to 100 words"),
+            ("balanced", "Summarize " + PAGE["value"], "180 to 250 words"),
+            ("detailed", "Summarise the article", "up to 550 words"),
+            ("balanced", "Summarize in two sentences.", None),
+        ]:
+            with self.subTest(depth=depth, question=question):
+                self.lookup.reset_mock()
+                await self.web_packets(Chat(messages=[{"role":"user","text":question}], web=PAGE, detail=depth),
+                                       "The café opened in 1987. [1]")
+                prompt = self.calls[0][0][-1].parts[0].content
+                if target:
+                    self.assertIn(target, prompt)
+                else:
+                    self.assertNotIn("180 to 250 words", prompt)
+                    self.assertIn(question, prompt)
+
+    async def test_one_sentence_recovery_uses_a_matching_snippet_without_another_request(self):
+        other = WebSource(url="https://guide.example/hours", title="Guide",
+                          text="The café opens for breakfast at 9 on ordinary weekdays.")
+        self.lookup.return_value = [SOURCE, other]
+        user = {"role":"user", "text":"When does the café serve breakfast? Answer in one sentence."}
+        packets = await self.web_packets(Chat(messages=[user], web=SEARCH), "The café opens at 23. [2]")
+        self.assertIn("Search excerpt [2]", packets[-2]["text"])
+        self.assertIn(other.text, packets[-2]["text"])
+        self.assertNotIn("23", packets[-2]["text"])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.lookup.await_count, 1)

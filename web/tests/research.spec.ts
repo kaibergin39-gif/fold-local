@@ -72,7 +72,13 @@ test('budget editing, cancel, close and Escape never start a lookup', async ({pa
   const {button, dialog, local, field, approve, calls, unexpected} = await setup(page)
   await local.fill('A private draft')
   await button('Research topic').click()
-  await expect(field).toHaveValue('A private draft')
+  await expect(field).toHaveValue('')
+  await button('Cancel').click()
+  await local.evaluate(el=>(el as HTMLTextAreaElement).setSelectionRange(10,15))
+  await button('Research topic').click()
+  await expect(field).toHaveValue('')
+  await dialog.getByRole('button',{name:/Use selected text/}).click()
+  await expect(field).toHaveValue('draft')
   for (const invalid of ['ab', 'https://example.org/', 'x'.repeat(401)]) {
     await field.fill(invalid)
     await expect(approve).toBeDisabled()
@@ -214,4 +220,21 @@ test('narrow screens keep the approval and report controls reachable', async ({p
   expect(await page.locator('.conversation').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
   expect(unexpected).toEqual([])
+})
+
+test('a long report opens at the budget and remains there after the composer resizes',async ({page})=>{
+  const {button,field,approve}=await setup(page)
+  const long=Array.from({length:35},(_,i)=>'Finding '+(i+1)+' about rail services and ticket costs. [1]').join('\n\n')
+  await page.route('**/api/research',route=>route.fulfill(stream([
+    {progress:{label:'Comparing sources'},usage:{searches:1,pages:1}},
+    {sources},{text:long},{done:true},
+  ])))
+  await button('Research topic').click()
+  await field.fill(topic)
+  await approve.click()
+  await expect(button('Download report')).toBeVisible()
+  await expect(page.locator('.markdown .cite')).toHaveCount(35)
+  await expect(page.locator('.researchStatus')).toBeInViewport()
+  await page.setViewportSize({width:750,height:640})
+  await expect(page.locator('.researchStatus')).toBeInViewport()
 })

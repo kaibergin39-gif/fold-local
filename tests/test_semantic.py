@@ -31,7 +31,7 @@ class RetrievalTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.v.lock)
         self.token = await self.v.unlock(SECRET, True)
         self.plan = Document(name="Pilot.txt", kind="file", text="Jonah owns the Atlas rollout.")
-        self.note = Document(name="Writing style", kind="memory", text=STYLE)
+        self.note = Document(name="Writing style", kind="memory", memory_type="style", text=STYLE)
         self.project = Project(name="Studio", items=[
             Document(name="Benefits.txt", kind="file", text=LEAVE), self.plan, self.note,
             Document(name="Customer", kind="memory", text="My contact for Atlas is Sara Allen.")])
@@ -54,6 +54,57 @@ class RetrievalTests(unittest.IsolatedAsyncioTestCase):
 
     def request(self, text="Who owns the Atlas rollout?", memory=True):
         return {"messages":[{"role":"user", "text":text}], "project":{"id":self.project.id, "memory":memory}}
+
+    async def test_invalid_claim_never_appears_even_as_a_streamed_fragment(self):
+        async def respond(messages, info):
+            yield "Nadia owns "
+            yield "the Atlas rollout. [1]"
+        api.app.state.agent = Agent(FunctionModel(stream_function=respond))
+        response = await self.client.post("/api/chat", json=self.request(memory=False))
+        self.assertNotIn("Nadia", response.text)
+        self.assertIn("couldn’t verify", response.text)
+        self.assertIn("Jonah owns the Atlas rollout", response.text)
+
+    async def test_ticket_variants_partial_comparisons_and_ambiguity(self):
+        from assistant.library import Index
+        from assistant.retrieval import clarify_ids, rank
+        project = Project(name="Helpdesk", items=[
+            Document(name=name, text=f"Ticket {name} has a new owner.", kind="file")
+            for name in ("SD-4538", "SD-4539", "CK-4538", "SD-04538")])
+        index = Index(project)
+        def search(query):
+            return rank(index, query, np.ones(4), chat=True, overview=True).passages
+        for code in ("sd4538", "SD 4538", "SD_4538", "sd‑4538", "sd 4538"):
+            with self.subTest(code=code):
+                self.assertEqual([p.name for p in search("Who owns " + code + "?")], ["SD-4538"])
+        self.assertFalse(search("Who owns SD-4537?"))
+        self.assertIn("Which full ID", clarify_ids("ticket 4538", search("ticket 4538")))
+        question = "Compare SD-4538 to SD-4537"
+        self.assertIn("only find some", clarify_ids(question, search(question)))
+        self.assertIsNone(clarify_ids("ticket 4539", search("ticket 4539")))
+
+    async def test_third_turn_subject_and_project_memory_boundaries(self):
+        from assistant.library import Index
+        from assistant.retrieval import rank
+        turns = [SimpleNamespace(role="user", text=q) for q in (
+            "When does Atlas ship?", "Who owns it?", "And what is its budget?")]
+        index = Index(Project(name="Test", items=[
+            Document(name="Atlas", kind="file", text="Atlas ships in July. Budget £500."),
+            Document(name="Apollo", kind="file", text="Apollo ships in July. Budget £700."),
+            Document(name="Family", kind="memory", text="I sent the team an email about a private appointment."),
+            Document(name="Manual", kind="memory", memory_type="reference", text="Atlas surprise party."),
+            Document(name="Snapshot", kind="chat", requires_memory=True, text="Atlas surprise party."),
+            self.note]))
+        matches = rank(index, follow_up(turns), None, overview=True, chat=True).passages
+        self.assertIn("Atlas", [p.name for p in matches])
+        self.assertFalse(any(p.name in ("Apollo", "Manual") for p in matches))
+        results = rank(index, "Write an email to the team", np.ones(len(index.pages)), overview=True, chat=True)
+        self.assertNotIn("Family", [p.name for p in results.passages])
+        self.assertIn("Writing style", [p.name for p in results.passages])
+        hidden = Index(Project(name="Other", items=[
+            Document(name="Chat", kind="chat", text="Confidential", requires_memory=True),
+            self.note]), memory=False)
+        self.assertFalse(hidden.pages)
 
     async def test_authorization_and_incompatible_modes(self):
         payload = self.request()

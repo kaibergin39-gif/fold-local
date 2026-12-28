@@ -32,6 +32,8 @@ class Document(Record):
     name: str
     text: str
     kind: Literal["file", "memory", "chat"]
+    memory_type: Literal["fact", "style", "reference"] = "fact"
+    requires_memory: bool = False
     added: float = Field(default_factory=time.time)
 
 
@@ -48,6 +50,28 @@ class Answer(Record):
     question: str
     text: str
     sources: list[Passage] = []
+    failed: bool = False
+
+
+class TaskFields(Record):
+    task: str = Field(min_length=1, max_length=320)
+    owner: str | None = Field(default=None, max_length=120)
+    due: str | None = Field(default=None, max_length=120)
+    completed: bool = False
+
+
+class ReviewedTask(TaskFields):
+    source: str | None = Field(default=None, max_length=600)
+    slot: int = Field(ge=0, lt=20)
+
+
+class Commitment(ReviewedTask):
+    """Only fields from a deliberate save, with immutable source information."""
+    id: str = Field(default_factory=uid)
+    title: str = Field(min_length=1, max_length=255)
+    revision: str = Field(min_length=1, max_length=128)
+    saved: float = Field(default_factory=time.time)
+    version: int = 1
 
 
 class Schedule(Record):
@@ -59,6 +83,10 @@ class Schedule(Record):
     repeat: Literal["once", "daily", "weekly"]
     enabled: bool = True
     completed: bool = False
+    failure: str = ""
+    failed_at: float = 0.0
+    failed_due: bool = False
+    commitment_id: str = ""
     results: list[Answer] = []
 
 
@@ -66,6 +94,7 @@ class Project(Record):
     id: str = Field(default_factory=uid)
     name: str
     items: list[Document] = []
+    commitments: list[Commitment] = []
     answers: list[Answer] = []
     schedules: list[Schedule] = []
 

@@ -51,6 +51,7 @@ export type Turn = {
 export type Chat = {
   project?: ChatScope
   id: string; turns: Turn[]; draft: string; file?: Attachment; mode: Mode; imageDraft: string; options: ImageOptions
+  draftLabel?:string
   webDraft?: string
   page?: Source
 }
@@ -62,6 +63,7 @@ export function newChat(): Chat {
 
 export function title(chat: Chat) {
   const first = chat.turns[0]
+  if (!first && chat.draftLabel) return chat.draftLabel
   return (first?.web?.value || first?.prompt)?.split('\n')[0].slice(0, 80) || 'New chat'
 }
 
@@ -105,6 +107,11 @@ export function sameScope(t: Turn, scope?: ChatScope) {
   return !t.privateHistory && t.project?.id === scope?.id && t.project?.memory === scope?.memory
 }
 
+// Use this same subset for the snapshot body, its suggested title and the save button.
+export function snapshotTurns(chat: Chat) {
+  return chat.turns.filter(t => sameScope(t,chat.project) && t.answer.trim() && !t.error)
+}
+
 async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
   const {mode, options, prompt, web, research, detail, page, project} = turns.at(-1)!
   const headers = { 'content-type': 'application/json' }
@@ -125,18 +132,18 @@ async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
       }),
     })
   }
-  if (project && (mode !== 'chat' || page || web)) throw new Error('Use a project in local chat only.')
+  if (project && (page || web)) throw new Error('Use a project in local chat only.')
   // An image turn contributes only its description. Neutrino is text-only.
   const messages = turns.flatMap((t, i) => {
     if (!sameScope(t, project)) return []
     const text = t.web && i !== turns.length - 1 ? t.web.value + '\n' + t.prompt : t.prompt
     const user = {role: 'user', text, file: t.file}
     if (i === turns.length - 1) return [user]
-    if (!t.answer.trim()) return []
+    if (!t.answer.trim() || t.error) return []
     return [user, {role: 'assistant', text: t.answer}]
   })
   const page_context = page?.pageText && !web ? {title:page.title, text:page.pageText} : undefined
-  const scope = project && {id:project.id, memory:project.memory}
+  const scope = mode==='chat' && project ? {id:project.id, memory:project.memory} : undefined
   return post('/api/chat', { headers: {...headers,...(scope ? projectHeaders() : {})}, signal,
     body: JSON.stringify({messages, think, mode, web, detail, page_context, project:scope}) })
 }
@@ -164,7 +171,7 @@ export function applyPacket(turn: Turn, part: Packet): Turn {
     if (activity.at(-1)?.label === part.progress.label) activity.pop()
     return {...turn, activity: [...activity, part.progress]}
   }
-  if (part.actions?.length) return {...turn, actions:part.actions, answer:actionSummary(part.actions)}
+  if (part.actions?.length) return {...turn, actions:part.actions.map((row,slot)=>({...row,slot})), answer:actionSummary(part.actions)}
   if (part.proposal) return {...turn, proposal:part.proposal}
   if (part.webProposal) return {...turn, webProposal:part.webProposal}
   if (part.sources) return {...turn, sources:part.sources}
@@ -174,7 +181,7 @@ export function applyPacket(turn: Turn, part: Packet): Turn {
 }
 
 export async function* reply(turns: Turn[], think: boolean, signal: AbortSignal) {
-  const session = turns.at(-1)?.project ? projectHeaders() : undefined
+  const session = turns.at(-1)?.mode==='chat' && turns.at(-1)?.project ? projectHeaders() : undefined
   const response = await request(turns, think, signal)
   if (!response.body) throw new Error('No response from the model.')
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()

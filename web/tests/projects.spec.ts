@@ -119,10 +119,12 @@ test('private projects, cited answers, reminders and lock with a disposable vaul
     })
     await panel.getByRole('button',{name:/^Writing style/}).click()
     await expect(panel.getByText('Opening…')).toBeVisible()
+    const delayedRead=page.waitForResponse(r=>r.url()===url+'/api/projects/manage' && r.request().postDataJSON().op==='read')
     await button('Lock').click()
     resume()
     await expect(panel.getByLabel('Vault passphrase')).toBeVisible()
-    await page.waitForLoadState('networkidle')
+    await delayedRead
+    await expect(panel.getByRole('alert')).toContainText('The vault session changed.')
     await expect(panel.getByText('Use British spelling and full dates.')).toHaveCount(0)
     expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length])).toEqual([0,0])
     expect(outbound).toEqual([])

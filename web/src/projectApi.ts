@@ -1,11 +1,12 @@
 import type { Chat } from './client'
+import type { Commitment } from './Commitments'
 import { withSources } from './Web'
 
-export type Entry = {id:string; name:string; kind:'memory'|'chat'|'file'; added:number; size:number}
+export type Entry = {memory_type:'fact'|'style'|'reference'; requires_memory:boolean; id:string; name:string; kind:'memory'|'chat'|'file'; added:number; size:number}
 export type Passage = {document:string; name:string; section:number; excerpt:string}
 export type Answer = {id:string; question:string; text:string; created:number; sources:Passage[]}
-export type Job = {id:string; name:string; kind:string; due:number; repeat:string; enabled:boolean; completed:boolean; running:boolean; text:string; results:Answer[]}
-export type Project = {id:string; name:string; items:Entry[]; answers:Answer[]; schedules:Job[]}
+export type Job = {commitment_id?:string; failure?:string; failed_at?:number; id:string; name:string; kind:string; due:number; repeat:string; enabled:boolean; completed:boolean; running:boolean; text:string; results:Answer[]}
+export type Project = {commitments:Commitment[]; id:string; name:string; items:Entry[]; answers:Answer[]; schedules:Job[]}
 export type Snapshot = {background:boolean; projects:Project[]}
 export type ChatScope = {id:string; name:string; memory:boolean}
 export type ProjectChoices = {
@@ -59,7 +60,11 @@ async function post(path:string, data:object, signal?:AbortSignal, headers?:Reco
   const res = await fetch('/api/projects/' + path, {signal,method:'POST',
     headers:{'x-fold':'1','x-fold-session':token,...(headers || {'content-type':'application/json'})},
     body:data instanceof File ? data : JSON.stringify(data)})
-  if (session!==epoch) throw new Error('The vault session changed.')
+  if (session!==epoch) {
+    // Drop an old response even if the body is still streaming when the vault locks.
+    void res.body?.cancel().catch(()=>{})
+    throw new Error('The vault session changed.')
+  }
   if (res.status===401) clearSession()
   if (!res.ok) {
     const err = await res.json().catch(()=>({}))

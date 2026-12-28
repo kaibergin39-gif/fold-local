@@ -45,6 +45,17 @@
 .vaultTabs { margin:15px 0 16px; border-bottom:1px solid var(--border); gap:18px }
 .vaultTabs button { padding:8px 3px 11px; color:var(--muted); font-size:14px; font-weight:500; border-radius:0; border-bottom:2px solid transparent }
 .vaultTabs [aria-selected=true] { border-color:var(--accent); color:var(--accent) }
+.projectSummary { display:flex; flex-wrap:wrap; gap:0 10px; margin:-5px 0 8px }
+.projectSummary .link.risk { margin-left:0 }
+.commitment { padding:14px 0 9px; border-bottom:1px solid var(--border) }
+.commitment .vaultLine { align-items:flex-start }
+.commitment .vaultLine b { font-size:14px; line-height:1.55; padding-top:4px }
+.commitment .vaultLine .isDone { color:var(--muted); text-decoration:line-through }
+.commitment input[type=checkbox] { accent-color:var(--blue); width:17px; height:17px; margin:7px 0 0; flex:none }
+.commitment > small,.commitment details { margin-left:26px }
+.commitment summary { font-size:13px; color:var(--accent); cursor:pointer; padding:8px 0 }
+.commitment blockquote { margin:0; border-left:2px solid var(--outline); padding:3px 12px; font-size:14px; line-height:1.55; white-space:pre-wrap }
+.commitment details small { margin-bottom:5px }
 .vaultEntries .vaultLine,.vaultJob,.vaultResult { border-bottom:1px solid var(--border); padding-block:9px }
 .vaultEntries .entry { justify-content:start; gap:11px; padding:5px }
 .vaultEntries svg,.vaultJob .vaultLine>svg { color:var(--muted) }
@@ -66,9 +77,16 @@
 @media(max-width:500px){
   .vaultChat label { margin-left:0; justify-content:space-between; width:100%; margin-block:2px }
   .vaultForm .pair { grid-template-columns:minmax(0,1fr) }
-  .vaultTabs { gap:10px; justify-content:space-between }
-  .vaultTabs button { font-size:13px }
+  .vaultTabs { gap:0; justify-content:space-between }
+  .vaultTabs button { font-size:13px; padding-inline:0 }
+  .commitment > small,.commitment details { margin-left:21px }
   .vault .vaultTools { gap:6px }
   .vault .solid,.vault .outline { padding:0 12px; font-size:13px }
   .vaultLine { gap:4px }
 }
+@media(max-width:370px){
+  .vaultTabs button { font-size:11.5px }
+}
+
+.actionEditor label.taskCompletion { display:flex; flex-direction:row; align-items:center; gap:8px }
+.actionEditor .taskCompletion input { width:16px; height:16px; margin:0; accent-color:var(--blue) }

@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlsplit
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_ai import ModelRetry, ToolReturn
 
+from .claims import contradiction, project_conflict, unsupported_figures
 from .passages import select_excerpt, terms
 from .web_lookup import MAX_PAGE_TEXT, WebRequest, WebSource, run_lookup
 
@@ -123,27 +124,7 @@ class WebEvidence:
                 for s, r in zip(self.sources, self.records) if isinstance(s, WebSource)]
 
 
-_REFS = re.compile(r"\[(\d{1,6}(?:,\s*\d{1,6})*)\]")
-_FIGURES = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*%?(?!\w)")
-_WORDS = dict(enumerate(("zero one two three four five six seven eight nine ten eleven twelve thirteen "
-                         "fourteen fifteen sixteen seventeen eighteen nineteen twenty").split()))
-_WORD_VALUES = {v: str(k) for k, v in _WORDS.items()}
-_SPELLED = re.compile(r"\b(" + "|".join(_WORD_VALUES) + r")( and a half)?\b", re.I)
-
-
-def _numbers(value: str) -> set[str]:
-    # Ordered list markers are structure. They are not factual quantities.
-    value = re.sub(r"(?m)^[ \t]*(?:#+\s*)?\d+[.)]\s+", "", value)
-    return {re.sub(r",(?=\d{3}\b)", "", n) for n in _FIGURES.findall(value)}
-
-
-def _supported_numbers(text: str) -> set[str]:
-    # Accept equivalent notation such as "two and a half" and "2.5".
-    # Do not infer derived quantities or convert units.
-    numbers = _numbers(text)
-    for match in _SPELLED.finditer(text):
-        numbers.add(_WORD_VALUES[match[1].lower()] + (".5" if match[2] else ""))
-    return numbers
+_REFS = re.compile(r"\[[ \t]*(\d{1,6}(?:[ \t]*,[ \t]*\d{1,6})*)[ \t]*\]")
 
 
 def _unique_bullets(value: str) -> str:
@@ -176,7 +157,7 @@ def check_answer(answer: str, evidence: WebEvidence) -> tuple[str, str | None]:
             return "", f"Use only these source IDs {list(sources)}. Remove unrelated reference numbers."
         plain = _REFS.sub("", part)
         support = "\n".join(sources[i] for i in (ids or sources))
-        missing = _numbers(plain) - _supported_numbers(support)
+        missing = unsupported_figures(plain, support)
         if missing:
             return "", "Omit figures absent from the source you cite, including " + ", ".join(sorted(missing)[:4])
         prose = not part.lstrip().startswith(("#", "```")) and not part.rstrip().endswith(":")
@@ -186,6 +167,9 @@ def check_answer(answer: str, evidence: WebEvidence) -> tuple[str, str | None]:
                 ids = {1}
         if not ids and len(sources) > 1 and prose and len(terms(plain)) >= 5:
             return "", "Add a citation to every factual paragraph. Omit unsupported claims."
+        issue = project_conflict(part, list(sources.values())) if ids else contradiction(plain, support)
+        if issue:
+            return "", issue
         cited |= bool(ids)
         paragraphs.append(part)
     if not cited:
@@ -209,3 +193,83 @@ def supported_parts(draft: str, evidence: WebEvidence) -> str:
     if not usable:
         return ""
     return "\n\n".join(usable) + "\n\n*I left out details I couldn't match to the selected passages.*"
+
+
+def page_excerpts(evidence: WebEvidence, question: str) -> str:
+    """Return bounded, contiguous quotations when the generated text cannot be verified.
+
+    Work exclusively from the same displayed passages. Never quote a search snippet
+    as article text, join two fragments across a gap, or create links from page text.
+    """
+    if evidence.search or len(evidence.records) != 1 or evidence.records[0]["kind"] != "page passages":
+        return ""
+    record = evidence.records[0]
+    question = re.sub(r"https?://\S+", "", question)
+    query = terms(question, phrases=True) - terms(record["title"], phrases=True)
+    summary = not query or re.search(r"\b(?:summari[sz]e|overview|summary|key points)\b", question, re.I)
+    candidates = []
+    for passage in record["passages"].split("[…]"):
+        for paragraph in passage.splitlines():
+            # Break up long page text at sentence boundaries, preserving adjacent
+            # context around a requested phrase instead of quoting half a sentence.
+            paragraph = paragraph.strip()
+            if len(paragraph) < 30:
+                continue
+            sentences = re.split(r'(?<=[.!?])\s+(?=[A-Z“"])', paragraph)
+            for i, sentence in enumerate(sentences):
+                overlap = query.intersection(terms(sentence, phrases=True))
+                if not summary and not overlap:
+                    continue
+                section = sentence
+                if len(section) > 720:
+                    continue
+                for extra in sentences[i + 1:i + 3]:
+                    if len(section) + len(extra) > 540:
+                        break
+                    section += " " + extra
+                if re.search(r"https?://|www\.|\]\(|<[^>]+>|\[\d|[\x00-\x08]", section, re.I):
+                    continue
+                if section not in paragraph:
+                    section = sentence
+                candidates.append((0 if summary else len(overlap), section))
+                if summary:
+                    break
+    chosen = []
+    for _, quote in sorted(candidates, key=lambda pair: -pair[0]):
+        if any(quote in other or other in quote for other in chosen):
+            continue
+        chosen.append(quote)
+        if len(chosen) == (3 if summary else 1):
+            break
+    if not chosen:
+        return ""
+    lines = ["I couldn’t verify the full draft. Here’s the relevant text from the page."]
+    for passage in chosen:
+        safe = re.sub(r"([\\*_<>`~\[\]#|])", r"\\\1", passage)
+        lines.append("> " + safe + " [1]")
+    return "\n\n".join(lines)
+
+
+def search_quotation(evidence: WebEvidence, query: str, question: str) -> str:
+    """A directly quoted search result, with its own source ID and no inferred claims."""
+    if not evidence.search:
+        return ""
+    requested = terms(query)
+    focus = terms(question) - {"cite", "sources", "one", "single", "sentence", "answer"}
+    candidates = []
+    for record in evidence.records:
+        for line in re.split(r"(?<=[.!?])\s+|\n+", record["passages"]):
+            line = line.strip()
+            if not 30 <= len(line) <= 360 or line[-1] not in ".!?" or line.endswith("..."):
+                continue
+            if re.search(r"https?://|www\.|[<>\[\]*`#|\\]|…|\.\.\.", line, re.I):
+                continue
+            words = terms(line)
+            if not words & requested or (focus and not words & focus):
+                continue
+            score = (len(words & focus), len(words & requested))
+            candidates.append((score, line, record["id"]))
+    if not candidates:
+        return ""
+    _, sentence, source = max(candidates, key=lambda row: row[0])
+    return f"Search excerpt [{source}]\n\n> {sentence}"

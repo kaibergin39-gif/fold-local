@@ -231,3 +231,45 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancellation_propagates(self):
         with self.assertRaises(asyncio.CancelledError):
             await self.report(asyncio.CancelledError())
+
+
+class ComparisonDigestTests(unittest.TestCase):
+    def test_digest_preserves_subjects_sources_and_limitations(self):
+        from assistant.research_report import _digest
+        cards = select_passages(TOPIC, SOURCES)
+        result = _digest(TOPIC, cards, [("Weekday", ""), ("Weekend", "")])
+        self.assertIn("### How the sources compare", result)
+        self.assertIn("| Weekday | Weekday ferries start at 7. [2] | Page excerpt |", result)
+        self.assertIn("| Weekend | Weekend ferries start at 9. [1] | Search snippet |", result)
+        self.assertIn("### What remains uncertain", result)
+        self.assertIn("Only search snippets were available for [1]", result)
+        self.assertNotIn("start later", result)
+        missing = _digest(TOPIC, {2:cards[2]}, [("Weekday", ""), ("Weekend", "")])
+        self.assertIn("No directly attributable passage was found for Weekend", missing)
+        self.assertNotIn("[1]", missing)
+
+
+class SynthesisBudgetTests(unittest.IsolatedAsyncioTestCase):
+    async def test_timeout_keeps_a_cited_comparison_and_ends_the_model_call(self):
+        import asyncio
+        from contextlib import nullcontext
+        from unittest.mock import patch
+        stopped = asyncio.Event()
+
+        class SlowModel:
+            def override(self, **kw):
+                return nullcontext()
+
+            async def run(self, *args, **kw):
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stopped.set()
+
+        with patch("assistant.research_report.SYNTHESIS_SECONDS", .02):
+            answer = await write_report(SlowModel(), TOPIC, SOURCES, targets=[("Weekday", ""), ("Weekend", "")])
+        self.assertTrue(stopped.is_set())
+        self.assertIn("too long", answer)
+        self.assertIn("Weekday ferries start at 7. [2]", answer)
+        self.assertIn("Weekend ferries start at 9. [1]", answer)
+        self.assertIn("What remains uncertain", answer)

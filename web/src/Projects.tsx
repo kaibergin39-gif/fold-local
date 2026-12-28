@@ -3,18 +3,24 @@ import { ArrowRightIcon, CalendarDotsIcon, CaretDownIcon, ChatCircleIcon, CheckI
   FileTextIcon, FolderPlusIcon, LockKeyIcon, MagnifyingGlassIcon, NotePencilIcon, PauseIcon,
   PlayIcon, PlusIcon, TrashIcon, UploadSimpleIcon, XIcon } from '@phosphor-icons/react'
 import { ask, asText, command, downloadText, hasSession, lockVault, unlock, upload,
-  type Answer, type ChatScope, type Entry, type Job, type Passage, type Snapshot } from './projectApi'
+  type Answer, type ChatScope, type Entry, type Job, type Passage, type Project, type Snapshot } from './projectApi'
+import { ReviewActions, SavedActions, type Review } from './Commitments'
+import type { ActionItem } from './ActionItems'
 import './projects.css'
 
 type Props = {
   initial:'library'|'schedule'|'save'
   chatText:string
   chatName:string
+  chatScope?:ChatScope
+  review?:Review
+  onDraft?:(items:ActionItem[],project:{id:string;name:string})=>void
   insert:(text:string)=>void
   attach:(name:string,text:string)=>void
   chooseChat?:(scope:ChatScope)=>void
 }
-type Tab = 'library'|'schedule'|'ask'
+type Tab = 'library'|'schedule'|'ask'|'actions'
+const memoryTypes = {fact:'Fact',style:'Writing preference',reference:'Reference only'}
 type JobKind = keyof typeof jobs
 const jobs = {reminder:'Reminder',ask:'Ask the project',meeting:'Meeting follow-up',brief:'Write a brief',edit:'Edit a draft'}
 const date = (time:number)=>new Date(time*1000).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
@@ -103,29 +109,59 @@ function ScheduleRow({job,perform,insert,busy}:{job:Job;perform:(op:string)=>voi
   const finished=job.completed
   return <div className="vaultJob">
     <div className="vaultLine"><ClockIcon size={18}/><b>{job.name}</b>
-      <button className="link" disabled={busy || job.running} onClick={()=>perform('run')}>Run now</button>
-      {(!finished || job.running) && <button className="icon" disabled={busy} aria-label={job.enabled||job.running?'Pause task':'Resume task'}
+      <button className="link" disabled={busy || job.running} onClick={()=>perform(job.failure?'retry':'run')}>{job.failure?'Retry':'Run now'}</button>
+      {(!finished || job.running) && !(job.failure && !job.enabled && !job.running && job.repeat==='once') && <button className="icon" disabled={busy} aria-label={job.enabled||job.running?'Pause task':'Resume task'}
         title={job.enabled||job.running?'Pause and stop current run':'Resume, including one overdue run'}
         onClick={()=>perform(job.enabled||job.running?'pause':'resume')}>{job.enabled||job.running?<PauseIcon/>:<PlayIcon/>}</button>}
       <button className="icon" disabled={busy} aria-label="Delete task" onClick={()=>perform('unschedule')}><TrashIcon/></button>
     </div>
-    <small>{jobs[job.kind as JobKind]} · {job.running?'Running…':finished?'Completed':job.enabled?date(job.due)+' · '+job.repeat:'Paused'}</small>
+    <small>{jobs[job.kind as JobKind]} · {job.running?'Running…':job.failure&&!job.enabled?'Needs attention':finished?'Completed':job.enabled?date(job.due)+' · '+job.repeat:'Paused'}</small>
+    {job.failure && !job.running && <p role="alert">Last attempt failed{job.failed_at?' · '+date(job.failed_at):''}. {job.failure}</p>}
     <details><summary>Task and results ({job.results.length})</summary><p>{job.text}</p>
       {job.results.map(a=><Result key={a.id} a={a} insert={insert}/>)}</details>
   </div>
 }
 
-export function ProjectsPanel({initial,chatText,chatName,insert,attach,chooseChat}:Props) {
+function SnapshotForm({project,chatText,chatName,chatScope,busy,cancel,save}:Pick<Props,'chatText'|'chatName'|'chatScope'> & {
+  project:Project;busy:boolean;cancel:()=>void;save:(data:object)=>void
+}) {
+  const [accepted,setAccepted]=useState(false)
+  const [name,setName]=useState(chatName.slice(0,120))
+  const [note,setNote]=useState(chatText)
+  if(!chatText) return <p className="emptyProject">There are no messages to save from this chat with the current project and memory setting.</p>
+  if(chatScope && chatScope.id!==project.id && !accepted) return <div className="vaultConfirm">
+    <b>This chat belongs to {chatScope.name}.</b>
+    <p>Switch back to {chatScope.name}, or review a separate copy for {project.name}.</p>
+    <button className="outline" type="button" onClick={()=>setAccepted(true)}>Review import</button>
+  </div>
+  return <form className="vaultForm" onSubmit={e=>{
+    e.preventDefault();save({kind:'chat',text:note,name,requires_memory:!!chatScope?.memory})
+  }}>
+    <label>Title<input maxLength={120} value={name} onChange={e=>setName(e.target.value)} required/></label>
+    <label>Chat snapshot<textarea rows={6} value={note} maxLength={300000} required
+      onChange={e=>setNote(e.target.value)}/></label>
+    <small>Review this copy for {project.name}. It includes matching messages and source links. Images and original attachments stay out.
+      {chatScope?.memory?' This snapshot requires personal memory in chat.':''}</small>
+    <div className="confirm"><button type="button" className="outline" onClick={cancel}>Cancel</button>
+      <button disabled={busy||!note.trim()||!name.trim()||note.length>300000} className="solid">Save to project</button></div>
+    {note.length>300000 && <small>Shorten the snapshot to 300,000 characters before saving.</small>}
+  </form>
+}
+
+export function ProjectsPanel({initial,chatText,chatName,chatScope,review,onDraft,insert,attach,chooseChat}:Props) {
   const [data,setData]=useState<Snapshot>()
   const [exists,setExists]=useState<boolean>()
-  const [id,setId]=useState(selected)
-  const [tab,setTab]=useState<Tab>(initial==='schedule'?'schedule':'library')
-  const [form,setForm]=useState<''|'project'|'note'|'name'|'schedule'|'save'>(initial==='save'?'save':'')
+  const [id,setId]=useState(review?.project||chatScope?.id||selected)
+  const [staging,setStaging]=useState(!!review)
+  const [tab,setTab]=useState<Tab>(review?'actions':initial==='schedule'?'schedule':'library')
+  const [form,setForm]=useState<''|'note'|'name'|'schedule'|'save'>(initial==='save'?'save':'')
+  const [newProject,setNewProject]=useState(false)
   const [label,setLabel]=useState('')
-  const [name,setName]=useState(initial==='save'?chatName.slice(0,120):'')
-  const [note,setNote]=useState(initial==='save'?chatText:'')
+  const [name,setName]=useState('')
+  const [note,setNote]=useState('')
+  const [memoryType,setMemoryType]=useState<Entry['memory_type']>('fact')
   const [editing,setEditing]=useState('')
-  const [memory,setMemory]=useState(true)
+  const [memory,setMemory]=useState(chatScope?.memory??true)
   const [query,setQuery]=useState('')
   const [hits,setHits]=useState<{passages:Passage[];semantic?:boolean}>()
   const [view,setView]=useState<(Entry & {text:string})>()
@@ -157,7 +193,7 @@ export function ProjectsPanel({initial,chatText,chatName,insert,attach,chooseCha
     }
     function wipe(){
       pending.current?.abort()
-      reset();setData(undefined);setExists(true);setId('');selected='';setMemory(true)
+      reset();setStaging(false);setData(undefined);setExists(true);setId('');selected='';setMemory(true)
     }
     window.addEventListener('fold-vault-lock',wipe)
     void init()
@@ -185,6 +221,8 @@ export function ProjectsPanel({initial,chatText,chatName,insert,attach,chooseCha
     return ()=>{current=false;clearInterval(timer)}
   },[data,tab,busy,pid,view])
   function reset(){
+    setNewProject(false)
+    setMemoryType('fact')
     setError('');setHits(undefined);setView(undefined);setRemove(undefined);setQuery('');setForm('');setLabel('');setName('');setNote('');setEditing('')
   }
   async function act(op:string, extra:object={}){
@@ -195,11 +233,13 @@ export function ProjectsPanel({initial,chatText,chatName,insert,attach,chooseCha
       if (op==='new' || op==='delete') {
         selected=updated.projects[0]?.id || ''
         setId(selected)
-        if (op==='new' && form==='save') {setLabel(''); return}
+        if (op==='new' && form==='save') {setLabel('');setNewProject(false); return true}
       }
+      if(op==='commitments') setStaging(false)
       if (['remove','add','new','delete','rename','schedule','edit'].includes(op)) reset()
       setRemove(undefined)
-    } catch(e){fail(e)} finally{setProgress('')}
+      return true
+    } catch(e){fail(e);return false} finally{setProgress('')}
   }
   async function index(files:File[]){
     if (!pid||!files.length) return
@@ -242,20 +282,28 @@ export function ProjectsPanel({initial,chatText,chatName,insert,attach,chooseCha
     setData(undefined);setExists(true);reset();selected=''
     try {await lockVault()} catch(e){fail(e)}
   }
-  const create=!project || form==='project'
+  const create=!project || newProject
+  const openActions=project?.commitments?.filter(item=>!item.completed).length||0
+  const failures=project?.schedules.filter(job=>job.failure).length||0
+  const latestRun=project?.schedules.flatMap(job=>job.results).sort((a,b)=>b.created-a.created)[0]
+  const onlyReferences=project?.items.every(item=>item.kind==='memory'&&item.memory_type==='reference')
+  const needsMemory=project?.items.every(item=>item.kind==='memory'||item.requires_memory)
   return <div className="vault">
     <div className="vaultLine">
       {project?<select aria-label="Choose project" disabled={busy} value={pid} onChange={e=>{
         selected=e.target.value;setId(selected)
-        if(form==='save')setRemove(undefined);else reset()
+        if(form==='save'){setRemove(undefined);setError('');setNewProject(false);setLabel('')}else reset()
       }}>
         {data.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>:<b>Private vault</b>}
-      {project && <button className="icon" title="New project" aria-label="New project" disabled={busy} onClick={()=>{reset();setForm('project')}}><FolderPlusIcon/></button>}
+      {project && <button className="icon" title="New project" aria-label="New project" disabled={busy} onClick={()=>{
+        if(form!=='save')reset()
+        setNewProject(true)
+      }}><FolderPlusIcon/></button>}
       <button className="outline" onClick={lock}><LockKeyIcon size={16}/>Lock</button>
     </div>
     {project && !create && <div role="tablist" className="vaultTabs">
-      {(['library','ask','schedule'] as Tab[]).map(t=><button key={t} role="tab" disabled={busy} aria-selected={tab===t}
-        onClick={()=>{reset();setTab(t)}}>{{library:'Library',ask:'Ask project',schedule:'Schedules'}[t]}</button>)}
+      {(['library','ask','actions','schedule'] as Tab[]).map(t=><button key={t} role="tab" disabled={busy} aria-selected={tab===t}
+        onClick={()=>{reset();setTab(t)}}>{{library:'Library',ask:'Ask project',actions:'Actions',schedule:'Schedules'}[t]}</button>)}
     </div>}
     {alert}
     {busy && <div role="status" className="vaultLine"><b>{progress}</b>{pending.current && <button className="link"
@@ -279,32 +327,45 @@ export function ProjectsPanel({initial,chatText,chatName,insert,attach,chooseCha
         <button className="icon" aria-label="Back to library" onClick={()=>setView(undefined)}><XIcon/></button></div>
         <p>{view.text}</p>
         {view.kind==='memory' && <button className="link" onClick={()=>{
-          setEditing(view.id);setName(view.name);setNote(view.text);setView(undefined);setForm('note')
+          setEditing(view.id);setName(view.name);setNote(view.text);setMemoryType(view.memory_type??'fact');setView(undefined);setForm('note')
         }}>Edit memory</button>}
         {view.text.length<=24000 ? <>
           <button className="link" onClick={()=>attach(view.name,view.text)}>Attach to chat</button>
           <button className="link" onClick={()=>insert(view.text)}>Use in chat <ArrowRightIcon size={15}/></button>
           <small>A copy stays in this tab after you lock the vault. Clear the session to remove it.</small>
         </>:<small>Use Ask project to find passages in long documents.</small>}</div>
-      :form==='note'||form==='save'? <form className="vaultForm" onSubmit={e=>{
-          e.preventDefault();void act(editing?'edit':'add',{kind:form==='note'?'memory':'chat',text:note,name,item:editing})
+      :form==='save'? <SnapshotForm key={[pid,chatScope?.id,chatScope?.memory,!!chatText].join('|')} project={project}
+          chatText={chatText} chatName={chatName} chatScope={chatScope} busy={busy} cancel={reset} save={values=>void act('add',values)}/>
+      :form==='note'? <form className="vaultForm" onSubmit={e=>{
+          e.preventDefault();void act(editing?'edit':'add',{kind:'memory',text:note,name,item:editing,memory_type:memoryType})
         }}>
           <label>Title<input maxLength={120} value={name} onChange={e=>setName(e.target.value)} required/></label>
-          <label>{form==='note'?'Personal memory':'Chat snapshot'}<textarea rows={6} value={note} maxLength={300000}
+          <label>Memory type<select value={memoryType} onChange={e=>setMemoryType(e.target.value as Entry['memory_type'])}>
+            {Object.entries(memoryTypes).map(([v,label])=><option key={v} value={v}>{label}</option>)}
+          </select></label>
+          <label>Personal memory<textarea rows={6} value={note} maxLength={300000}
             required onChange={e=>setNote(e.target.value)} placeholder="Add a fact or preference to recall in this project."/></label>
-          <small>{editing?'Updating this memory removes saved answers that cite its previous text.':form==='save'?'Review what to save. The snapshot contains the visible messages and source links. Images and original attachments stay out.':
-            'Fold can use this note in Ask project and in chat when you select this project with personal memory on.'}</small>
+          <small>{{fact:'Fold can use this note for relevant questions when personal memory is on.',
+            style:'Fold can apply this preference to writing tasks when personal memory is on.',
+            reference:'Only Find passages in Ask project can retrieve this note. Chat, generated answers and schedules skip it.'}[memoryType]}
+            {editing && ' Updating this memory removes saved answers that cite its previous text.'}</small>
           <div className="confirm"><button type="button" className="outline" onClick={reset}>Cancel</button>
             <button disabled={busy||!note.trim()||!name.trim()} className="solid">Save to project</button></div>
         </form> : <>
+          {(openActions>0||failures>0||latestRun) && <div className="projectSummary">
+            {openActions>0 && <button className="link" onClick={()=>setTab('actions')}>Open actions · {openActions}</button>}
+            {failures>0 && <button className="link risk" onClick={()=>setTab('schedule')}>Failed runs · {failures}</button>}
+            {latestRun && <button className="link" onClick={()=>setTab('schedule')}>Latest result · {date(latestRun.created)}</button>}
+          </div>}
           {chooseChat && project.items.length>0 && <div className="vaultChat">
-            <button className="link" disabled={busy || (!memory && project.items.every(item=>item.kind==='memory'))}
+            <button className="link" disabled={busy || onlyReferences || (!memory && needsMemory)}
               onClick={()=>chooseChat({id:project.id,name:project.name,memory})}>
               <ChatCircleIcon size={18}/>Use project in chat<ArrowRightIcon size={15}/>
             </button>
             <label>Personal memory<button type="button" className="switch" role="switch" aria-label="Personal memory"
               aria-checked={memory} onClick={()=>setMemory(!memory)}><span/></button></label>
-            <small>{!memory && project.items.every(item=>item.kind==='memory')
+            <small>{onlyReferences ? 'Use Find passages in Ask project for reference notes. Add a file or another memory type to use chat.'
+              : !memory && needsMemory
               ? 'Turn on memory or add files to use this project in chat.'
               : 'Fold uses relevant passages from this project. Replies stay in this tab after you lock the vault.'}</small>
           </div>}
@@ -312,21 +373,24 @@ export function ProjectsPanel({initial,chatText,chatName,insert,attach,chooseCha
             onChange={e=>{void index(Array.from(e.target.files||[]));e.target.value=''}}/>
             <button className="solid" disabled={busy} onClick={()=>picker.current?.click()}><UploadSimpleIcon/>Add files</button>
             <button className="outline" disabled={busy} onClick={()=>setForm('note')}><NotePencilIcon size={16}/>Add memory</button>
-            {chatText && <button className="outline" disabled={busy} onClick={()=>{setForm('save');setNote(chatText);setName(chatName.slice(0,120))}}>Save chat</button>}
+            {chatText && <button className="outline" disabled={busy} onClick={()=>setForm('save')}>Save chat</button>}
           </div>
           <small>TXT, MD, CSV, PDF or DOCX · 5 MiB and 300,000 characters per file. Fold indexes extracted text.</small>
           {project.items.length===0 ? <p className="emptyProject">Add a document or a note. Ask project will show the passages behind each answer.</p>:
             <div className="vaultEntries">{project.items.map(item=><div key={item.id} className="vaultLine">
               <button disabled={busy} className="entry" onClick={()=>void read(item.id)}>
                 {item.kind==='memory'?<NotePencilIcon/>:<FileTextIcon/>}
-                <span className="truncate">{item.name}<small>{{chat:'Chat',file:'Document',memory:'Memory'}[item.kind]} · {item.size.toLocaleString()} characters</small></span>
+                <span className="truncate">{item.name}<small>{item.kind==='memory'?memoryTypes[item.memory_type]||'Fact':item.kind==='chat'?'Chat':'Document'} · {item.size.toLocaleString()} characters{item.requires_memory?' · Memory required':''}</small></span>
               </button><button className="icon" disabled={busy} aria-label={'Delete '+item.name}
                 onClick={()=>confirmRemoval('remove',item.id)}><TrashIcon size={16}/></button>
             </div>)}</div>}
           <div className="vaultTools"><button className="link" onClick={()=>{setForm('name');setLabel(project.name)}}>Rename project</button>
             <button className="link risk" onClick={()=>confirmRemoval('delete')}>Delete project</button></div>
         </>}
-    </>:tab==='ask'?<>
+    </>:tab==='actions' ? staging && review ?
+      <ReviewActions key={pid} project={project} review={review} busy={busy} act={act} onDraft={onDraft}/> :
+      <SavedActions key={pid} project={project} busy={busy} act={act} onDraft={onDraft}/>
+    :tab==='ask'?<>
       <form className="vaultForm" onSubmit={e=>{e.preventDefault();void find(true)}}>
         <label>Question for {project.name}<textarea value={query} rows={2} maxLength={1200} required disabled={busy}
           onChange={e=>setQuery(e.target.value)} placeholder="What changed in the launch plan?"/></label>

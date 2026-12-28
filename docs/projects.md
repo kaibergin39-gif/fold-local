@@ -16,12 +16,29 @@ Use the folder icon to create another project. The project selector switches the
 
 1. Choose **Project** beside **Think**. If the vault is locked, unlock it, select a library and choose **Use project in chat**. The project name and memory setting appear above the composer. You can also start in the project library.
 2. Try “When do we need to reserve the lift?” with the office move example. Then try “Draft a reminder for the person responsible.” Fold searches the selected project again for each turn. Click a numbered citation or expand **local passages** to inspect the exact text. A draft can reflect a writing preference without including a citation in the message itself.
-3. Choose the project name to switch projects or turn **Personal memory** off. Memory starts enabled when you choose a project. With memory off, retrieval uses only that project's files and explicitly saved chats. A saved chat or file may itself contain information you copied from a memory.
+3. Choose the project name to switch projects or turn **Personal memory** off. Memory starts enabled when you choose a project. With memory off, chat excludes notes and snapshots marked **Memory required** before ranking. Older snapshots have no memory label. A saved chat or file may itself contain information you copied from a memory.
 4. Choose **Remove project** or **New chat** for ordinary chat. Choosing Web, a page, Research, image generation or action extraction skips automatic project context for that task. Returning to local chat restores the selection. Previous private replies only enter a prompt when both the project and memory setting match.
 
 Memories are notes you save explicitly within a project. Fold never automatically saves a chat as a memory. Edit or remove a note in **Projects → Library**. Locking the vault clears project selections and source cards. Existing questions and answers stay visible in the tab until cleared. Reopening the vault does not reattach those turns.
 
 [Choose a project and memory setting](previews/project-chooser.png) · [See a file and a personal memory used together](previews/project-chat.png)
+
+### Choose a memory type
+
+- **Fact** stores a contact, decision or detail for relevant questions. Older memories start here. Edit a note to change its type.
+- **Writing preference** applies guidance such as tone or a sign-off to drafts. Keep other personal details in separate notes.
+- **Reference only** keeps a note available in **Find passages** and the library. It stays out of automatic chat context, project answers and scheduled questions.
+
+### Keep the right conversation
+
+The snapshot title and messages come from the selected project and memory setting. Changing either setting changes the preview. Failed turns and locked history stay out. Selecting a different destination requires **Review import**. Snapshots saved with memory enabled retain that requirement, even when copied into another project.
+
+### Review a meeting
+
+1. Choose **Try a meeting** and press **Return**, or use **Action items** with your own notes. **Voice → Find actions** opens an editable draft with the transcript or selection.
+2. Use **Review & save tasks** to check quotes, edit owners and due dates, and deselect unwanted rows. Choose the destination, then **Save selected actions**. The encrypted project keeps the approved fields, source label, revision and available quotes. Reviewers can change the task without changing the quote.
+3. Reopen **Projects → Actions** to complete or edit tasks and set reminders. Completing an action cancels its pending reminder. Deleting an action also removes its linked reminders.
+4. **Draft follow-up** opens a separate draft from the open actions. The original transcript and source appendix stay out. Nothing is sent. Check the recipient, wording and dates before choosing **Copy email**. Return inserts a line break. Use the arrow or ⌘Return to submit a revision request to Fold.
 
 ## What stays on disk
 
@@ -56,9 +73,13 @@ Open **Schedules**, choose a project and select **New task**. Enter the local st
 | Ask the project | Searches the current library and saves a cited answer at each run. |
 | Meeting follow-up, Write a brief, Edit a draft | Runs the chosen [workflow](workflows.md) on the saved input text. It never sends the result. |
 
-**Run now** tests a task without changing its next run. **Pause** also stops an active task. **Resume** permits one overdue run. Deleting a task removes its results. An error is recorded as a result so it can be inspected later.
+**Run now** keeps a future scheduled time. Running an enabled task that is already due counts as that occurrence. **Pause** also stops an active task. **Resume** permits one overdue run. Deleting a task removes its results.
 
 Leave Fold running on an awake Mac. If you need tasks to keep running beyond the idle timeout, explicitly enable **Keep vault unlocked for background tasks**. The vault will stay unlocked in the local server across all projects, even if you close the browser. The browser still needs a passphrase after its own token expires. **Lock** or stopping Fold clears the override. If the Mac sleeps or Fold is stopped or locked, one overdue run per task catches up when available. Jobs use the Mac’s local time zone. No login item, wake timer, system notification, external message or remote service is configured.
+
+### Recover a failed run
+
+A failed attempt shows an error in **Schedules**. The most recent good results stay available. A failed one-time task pauses until you choose **Retry**. Repeating tasks keep their next scheduled time. Retry after fixing the input or restoring the model. A second retry of the same completed attempt is rejected.
 
 ## What was tested
 

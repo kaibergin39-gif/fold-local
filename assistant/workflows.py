@@ -2,7 +2,7 @@
 import json
 import re
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -12,6 +12,7 @@ from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior, Usage
 from pydantic_ai.usage import UsageLimits
 
 from .agent import ACTION_INSTRUCTIONS, packet
+from .claims import contradiction
 from .documents import MAX_TEXT_CHARS
 from .office import ActionList
 from .passages import terms
@@ -108,6 +109,7 @@ class _Evidence:
     quotes: list[str]
     actions: list[dict]
     skipped: int = 0
+    review_items: list[dict] = field(default_factory=list)
 
 
 def _verify(source: str, selected: ActionList | _Selections) -> _Evidence:
@@ -120,15 +122,19 @@ def _verify(source: str, selected: ActionList | _Selections) -> _Evidence:
         quote = _match_quote(source, task.source)
         # Never pass the generated task description along as evidence. The
         # exact sentence provides the action, with owner/date as optional hints.
-        if not quote:
+        if not quote or len(quote) > 600:
             verified.skipped += 1
             continue
         item = task.model_copy(update={"source": quote}).checked([source])
-        if (task.owner and not item["owner"]) or (task.due and not item["due"]):
+        if not item["source"]:
+            verified.skipped += 1
+            continue
+        if (task.owner and not item["owner"]) or (task.due and not item["due"]) or task.task != item["task"]:
             verified.skipped += 1
         action = {k: item[k] for k in ("owner", "due", "source")}
         if action not in verified.actions:
             verified.actions.append(action)
+            verified.review_items.append(item)
         if quote not in verified.quotes:
             verified.quotes.append(quote)
     return verified
@@ -172,11 +178,15 @@ def _writing(job: WorkflowRequest, evidence: _Evidence) -> str:
 def _checks(job: WorkflowRequest, evidence: _Evidence, draft: str) -> dict[str, bool]:
     source = job.text if job.kind == "edit" else "\n".join(evidence.quotes)
     source_terms = terms(source)
+    issue = contradiction(draft, source)
+    if not issue and source != job.text:
+        issue = contradiction(draft, job.text)
     checks = {
         "No new figures": _figures(draft) <= _figures(source),
         "No new links or email addresses": _contacts(draft) <= _contacts(source),
         "No new English weekdays, today or tomorrow":
             set(_DAY.findall(draft.casefold())) <= set(_DAY.findall(source.casefold())),
+        "No conflicting source facts detected": not issue,
         "Source vocabulary present": bool(draft.strip()) and (not source_terms or bool(terms(draft) & source_terms)),
     }
     if job.kind == "edit":
@@ -261,7 +271,7 @@ async def run_workflow(agent: Agent, job: WorkflowRequest):
         text = _result(job, evidence, draft)
         if evidence.skipped:
             text += "\n\nReview note — Fold omitted unverified excerpts or fields. Check the original."
-        yield packet(text=text, draft=draft)
+        yield packet(text=text, draft=draft, **({"actions": evidence.review_items} if evidence.review_items else {}))
         yield packet(done=True)
     except (UnexpectedModelBehavior, UsageLimitExceeded):
         yield packet(error="The model could not finish this format. Try a shorter source.")
@@ -284,6 +294,8 @@ class _EvaluationRequest(BaseModel):
 
 
 def _grade(kind: str, source: str, draft: str, expected: tuple[str, ...]) -> tuple[bool, str]:
+    if issue := contradiction(draft, source):
+        return False, issue
     missing = [term for term in expected if term.casefold() not in draft.casefold()]
     if missing:
         return False, "Missing " + ", ".join(missing)
@@ -292,9 +304,9 @@ def _grade(kind: str, source: str, draft: str, expected: tuple[str, ...]) -> tup
             return False, "Repeated the deadline"
         return True, "Kept the owner, agenda and deadline without repeating the deadline"
     if kind == "brief":
-        if len(draft.split()) > 15 or len(re.findall(r"18%", draft)) != 1:
+        if len(draft.split()) > 15 or any(draft.count(n) != 1 for n in _figures(source)):
             return False, "Expanded or repeated a single finding"
-        return True, "Summarized the waste reduction in 15 words or fewer"
+        return True, "Summarized the finding in 15 words or fewer"
     before, after = len(source.split()), len(draft.split())
     if after > before - 2 or _OPENING.search(draft):
         return False, "Did not remove the wordy opening and shorten the draft"

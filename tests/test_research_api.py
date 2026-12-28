@@ -26,7 +26,7 @@ EVENTS = [PROGRESS, {"text": "Résumé\n"}, {"done": True}]
 class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.state = SimpleNamespace(
-            agent=object(), model=SimpleNamespace(state="ready"), slot=asyncio.Lock(), stopping=False,
+            agent=object(), model=SimpleNamespace(state="ready"), slot=asyncio.Lock(), research_gate=asyncio.Lock(), stopping=False,
         )
         self.locks = []
         self.enterContext(patch.object(api.app, "state", self.state))
@@ -39,6 +39,7 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def success(self, agent, job):
         for event in EVENTS:
+            self.assertTrue(self.state.research_gate.locked())
             self.locks.append(self.state.slot.locked())
             yield api.packet(**event)
 
@@ -117,10 +118,10 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.headers["referrer-policy"], "no-referrer")
                 self.assertEqual([json.loads(line) for line in response.text.splitlines()], EVENTS)
                 agent, request = self.research.call_args.args
-                self.assertIs(agent, self.state.agent)
+                self.assertIs(agent.state, self.state)
                 self.assertEqual(request.model_dump(), job)
                 self.assertFalse(self.state.slot.locked())
-        self.assertEqual(self.locks, [True] * (2 * len(EVENTS)))
+        self.assertEqual(self.locks, [False] * (2 * len(EVENTS)))
         self.assertEqual(self.research.call_count, 2)
 
     async def test_unavailable_model_rejects_before_research(self):
@@ -165,7 +166,8 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
             task = asyncio.create_task(self.post())
             try:
                 await active.wait()
-                self.assertTrue(self.state.slot.locked())
+                self.assertTrue(self.state.research_gate.locked())
+                self.assertFalse(self.state.slot.locked())
                 response = await self.post()
                 self.assertEqual(response.status_code, 409)
                 self.assert_private(response.text)
@@ -185,7 +187,7 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
                 yield api.packet(**PROGRESS)
                 self.fail("Research continued after the client disconnected")
             finally:
-                closed.append(self.state.slot.locked())
+                closed.append(self.state.research_gate.locked())
 
         async def receive():
             return {"type": "http.request", "body": json.dumps(JOB).encode()}
@@ -202,3 +204,28 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
             await stream.stream_response(send)
         self.assertEqual(closed, [True])
         self.assertFalse(self.state.slot.locked())
+
+    async def test_only_inference_holds_device_and_resolves_current_agent(self):
+        from contextlib import nullcontext
+        state = self.state
+        proxy = api.ResearchModel(state)
+        seen = []
+
+        async def run(prompt):
+            self.assertTrue(state.slot.locked())
+            seen.append(prompt)
+            return "checked"
+
+        def override(**options):
+            self.assertEqual(options, {"tools": [], "toolsets": [], "native_tools": []})
+            return nullcontext()
+
+        with proxy.override(tools=[], toolsets=[], native_tools=[]):
+            async with state.slot:
+                pending = asyncio.create_task(proxy.run("synthetic"))
+                await asyncio.sleep(0)
+                self.assertFalse(pending.done())
+                state.agent = SimpleNamespace(override=override, run=run)
+            self.assertEqual(await pending, "checked")
+        self.assertEqual(seen, ["synthetic"])
+        self.assertFalse(state.slot.locked())

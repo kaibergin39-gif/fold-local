@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowUpIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ChatCircleIcon, FileTextIcon,
+import { ArrowUpIcon, CopyIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ChatCircleIcon, FileTextIcon,
   GearSixIcon, IconContext, MagnifyingGlassIcon, PaperclipIcon, PlusIcon, ShieldCheckIcon, ImageIcon, ListChecksIcon,
   SidebarSimpleIcon, SquareIcon, SquaresFourIcon, TrashIcon, XIcon, GlobeIcon, BinocularsIcon,
   FoldersIcon, FolderPlusIcon, MicrophoneIcon, PlugsConnectedIcon, FlowArrowIcon, CalendarDotsIcon } from '@phosphor-icons/react'
-import { type Chat, type Depth, type Source, type Turn, type State, type ImageOptions, type ResearchJob, defaults, applyPacket, newChat, readDocument, reply, sameScope, status, title } from './client'
+import { type Chat, type Depth, type Source, type Turn, type State, type ImageOptions, type ResearchJob, defaults, applyPacket, newChat, readDocument, reply, sameScope, snapshotTurns, status, title } from './client'
 import { ImageControls, Preview, samples } from './Pictures'
-import { actionSummary } from './ActionItems'
+import { budget, type BudgetReview } from './contextBudget'
+import type { Review } from './Commitments'
+import { actionSummary, type ActionItem } from './ActionItems'
 import { WebField, webRequest, webProblem } from './Web'
 import { labels, type Panel, Panels } from './panels'
 import { Conversation } from './Conversation'
@@ -27,6 +29,9 @@ function App() {
   const [open, setOpen] = useState(!mobile.matches)
   const [panel, setPanel] = useState<Panel>()
   const [researchDraft, setResearchDraft] = useState<ResearchJob>()
+  const [selection,setSelection] = useState('')
+  const [pending,setPending] = useState<BudgetReview>()
+  const [review,setReview] = useState<Review>()
   const [removing, setRemoving] = useState('')
   const [think, setThink] = useState(false)
   const [detail, setDetail] = useState<Depth>('balanced')
@@ -42,17 +47,20 @@ function App() {
   const picker = useRef<HTMLInputElement>(null)
   const chat = chats.find(c => c.id === id)!
   const home = chat.turns.length === 0
-  const recent = chats.filter(c => c.turns.length)
+  const recent = chats.filter(c => c.turns.length || (c.draftLabel && (c.draft || c.file)))
   const active = run?.chat === id ? run.turn : undefined
   const imageMode = chat.mode === 'image'
   const web = chat.mode === 'chat' && chat.webDraft !== undefined ? webRequest(chat.webDraft) : undefined
-  const scope = chat.mode === 'chat' && !web && !chat.page ? chat.project : undefined
+  // Action extraction uses only the submitted notes, but its output still belongs
+  // to the selected project and memory scope for history, locking and saving.
+  const scope = chat.mode === 'actions' || (chat.mode === 'chat' && !web && !chat.page) ? chat.project : undefined
   const lastTurn = chat.turns.at(-1)
   const canRepeat = lastTurn && sameScope(lastTurn, scope)
   const webBusy = !!run && chats.some(c => c.turns.some(t => t.id === run.turn && t.web))
   const researching = !!run && chats.some(c => c.turns.some(t => t.id === run.turn && t.research))
   const invalidWeb = !!web && (!web.value || !!webProblem(web))
   const draft = imageMode ? chat.imageDraft : chat.draft
+  const emailDraft = home && chat.draftLabel==='Draft · Follow-up' && chat.mode==='chat' && !web && !chat.page
   const reference = chat.options.reference
   const seedError = imageMode && Number(chat.options.seed) > 4294967295
   const imageBusy = !!run && chats.some(c => c.turns.some(t => t.id === run.turn && t.mode === 'image'))
@@ -61,6 +69,12 @@ function App() {
     function invalidate(e:Event) {
       // Keep visible replies separate from reusable history after a lock or source change.
       const change = (e as CustomEvent<{id:string;op:string;name?:string}>).detail
+      if (!change || change.op !== 'rename') {
+        setPending(undefined)
+        setReview(undefined)
+        setSelection('')
+        setPanel(p=>p==='context' || p==='review' || p==='saveProject' || p==='research' || p==='workflows' ? undefined : p)
+      }
       const affected = (project?:string) => !!project && (!change || change.id === project)
       if (affected(run?.project) && change?.op !== 'rename') {
         run?.controller.abort(change ? 'The project changed. Ask again.' : 'Unlock Projects and select a project to continue.')
@@ -187,6 +201,28 @@ function App() {
     requestAnimationFrame(() => input.current?.focus())
   }
 
+  function openDraft(text:string, project?:ChatScope, label='Draft · Follow-up', mode:Chat['mode']='chat') {
+    // An editable result lives in its own empty conversation. Preserve the source in the original tab session.
+    const next = {...newChat(), draft:text, draftLabel:label, project,mode}
+    setChats(prev=>[next,...prev.map(c=>c.id===id && !c.turns.length && (c.draft||c.file)
+      ? {...c,draftLabel:c.draftLabel || 'Draft · Original notes'} : c)])
+    select(next.id)
+    requestAnimationFrame(()=>input.current?.focus())
+  }
+
+  function reviewItems(items:ActionItem[],title:string,revision:string,project=chat.project?.id) {
+    setReview({items,title,revision,project})
+    setPanel('review')
+  }
+
+  function draftTasks(items:ActionItem[],project?:{id:string;name:string}) {
+    const lines=items.filter(a=>!a.completed).map(a=>
+      '- ' + (a.owner ? a.owner+' · ' : '') + a.task + (a.due ? ' · '+a.due : ''))
+    if (!lines.length) return
+    const text='Subject: Meeting follow-up\n\nHi team,\n\nHere are the actions we agreed on.\n\n'+lines.join('\n')+'\n\nThanks,\n[Your name]'
+    openDraft(text,project ? {...project,memory:chat.project?.id===project.id && chat.project.memory} : undefined)
+  }
+
   function useLocalText(text:string) {
     // Keep imported text in the local composer. Never inherit a public web field.
     const joined = text.trimEnd() + (chat.draft ? '\n\n' + chat.draft : '')
@@ -257,12 +293,14 @@ function App() {
   }
 
   function reviewBudget(previous?: ResearchJob) {
+    const field=input.current
+    setSelection(!previous && field ? field.value.slice(field.selectionStart,field.selectionEnd).trim() : '')
     setResearchDraft(previous)
     if (mobile.matches) setOpen(false)
     setPanel('research')
   }
 
-  async function send(retry = false, research?:ResearchJob, expand = false) {
+  async function send(retry = false, research?:ResearchJob, expand = false, choice?:'compact'|'latest') {
     if (run || state !== 'ready' || reading === id) return
     if (!retry && !research && (invalidWeb || seedError || (imageMode && (!imagesInstalled || draft.length > 1600)))) return
     const last = chat.turns.at(-1)
@@ -282,11 +320,20 @@ function App() {
     if (expand && (!last || web || (last.web && !savedPage) || last.research || chat.mode !== 'chat')) return
     const turn: Turn = research ? {id:crypto.randomUUID(), mode:'research', prompt:research.topic, answer:'', research}
       : expand ? {id:crypto.randomUUID(), mode:'chat', prompt, answer:'', detail:'detailed', page:savedPage, project:scope}
-      : retry ? {...chat.turns.at(-1)!, detail, answer: '', error: undefined, activity: undefined, projectContext:undefined, proposal: undefined, webProposal: undefined}
+      : retry ? {...chat.turns.at(-1)!, detail, answer: '', actions: undefined, error: undefined, activity: undefined, projectContext:undefined, proposal: undefined, webProposal: undefined}
       : {id: crypto.randomUUID(), mode:chat.mode, prompt, answer: '', web, project:scope,
           detail, page: chat.mode === 'chat' && !web ? chat.page : undefined,
           file: imageMode ? undefined : chat.file, options: imageMode ? chat.options : undefined}
     const turns = [...(retry ? chat.turns.slice(0, -1) : chat.turns), turn]
+    const requestTurns=turn.mode==='actions' ? [turn] : turns
+    const plan=budget(requestTurns,think)
+    if (plan && (!choice || plan.tooLarge)) {
+      setPending({...plan,retry,expand})
+      setPanel('context')
+      return
+    }
+    const inputTurns=choice==='latest' ? [turn] : plan?.compact || requestTurns
+    if (choice) {setPending(undefined);setPanel(undefined)}
     const next: Chat = {...chat, turns}
     if (research) {
       setPanel(undefined)
@@ -294,7 +341,7 @@ function App() {
       next.mode = 'chat'
       next.webDraft = undefined
       next.page = undefined
-      if (research.topic === chat.draft.trim()) next.draft = ''
+      // A public research run never consumes the local draft.
     } else if (!retry && !expand && imageMode) {
       next.imageDraft = ''
       next.options = {...chat.options, reference:undefined, seed:''}
@@ -311,7 +358,7 @@ function App() {
     const controller = new AbortController()
     setRun({chat: id, turn: turn.id, controller, project:turn.project?.id})
     try {
-      for await (const part of reply(turns, think, controller.signal)) {
+      for await (const part of reply(inputTurns, think, controller.signal)) {
         if (!controller.signal.aborted) editTurn(turn.id, t => applyPacket(t, part))
       }
     } catch (error) {
@@ -393,7 +440,7 @@ function App() {
           <i className={imageMode && !imagesInstalled ? 'loading' : state}/>{imageMode ? 'FLUX.3 Klein' : 'Neutrino-2'}
           {!imageMode && <span className="depthHint">{detail}</span>}<CaretDownIcon size={14} weight="bold"/>
         </button>
-        {!home && chat.turns.some(t=>t.answer) && <button className="icon saveProject" title="Save chat to a project"
+        {!home && snapshotTurns(chat).length>0 && <button className="icon saveProject" title="Save chat to a project"
           aria-label="Save chat to a project" onClick={()=>setPanel('saveProject')}><FolderPlusIcon/></button>}
         <button className={'privacy' + (web || webBusy || researching ? ' webOn' : '')} onClick={() => setPanel('privacy')}>
           {researching ? <><BinocularsIcon size={18}/>Researching</> :
@@ -404,12 +451,21 @@ function App() {
       {!home && <Conversation chat={chat} active={active} busy={!!run} target={target}
         prepare={prepare} reviewWeb={reviewWeb} reviewBudget={reviewBudget} askPage={askPage}
         expand={canRepeat && !web && !chat.page && chat.mode === 'chat' ? () => void send(false, undefined, true) : undefined}
+        reviewActions={t=>reviewItems(t.actions!,t.file?.name||'Meeting notes',t.id,t.project?.id)}
+        draftActions={t=>draftTasks(t.actions!,t.project)}
         updateActions={(turnId,actions) => editTurn(turnId, t => ({...t,actions,answer:actionSummary(actions)}))}
         toggleSaved={turnId => editTurn(turnId, t => ({...t, saved: !t.saved}))}
         retry={canRepeat ? () => void send(true) : undefined} />}
       <div className="workspace">
         <div className="center">
-          {home && <div className="greeting">
+          {emailDraft && <div className="draftHeading">
+            <div><h2>Meeting follow-up</h2><small>Edit here or ask Fold to revise. Nothing is sent.</small></div>
+            <button type="button" className="outline" disabled={!draft.trim()} onClick={async()=>{
+              try {await navigator.clipboard.writeText(draft); setWarning('Email copied.')}
+              catch {input.current?.select(); setWarning('The draft is selected. Press ⌘C to copy it.')}
+            }}><CopyIcon size={16}/>Copy email</button>
+          </div>}
+          {home && !emailDraft && <div className="greeting">
             <img className="bird" src="/fold.png" alt=""/>
             <h1>{imageMode ? 'What would you like to create?' : 'How can I help today?'}</h1>
           </div>}
@@ -451,7 +507,7 @@ function App() {
               value={draft} maxLength={imageMode ? 1600 : 24000} spellCheck={false} autoCorrect="off" autoComplete="off"
               onChange={e => {edit(imageMode ? {imageDraft:e.target.value} : {draft:e.target.value}); setWarning('')}}
               onKeyDown={e => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                if (e.key === 'Enter' && (!emailDraft || e.metaKey || e.ctrlKey) && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
                   void send()
                 }
@@ -469,7 +525,7 @@ function App() {
               {chat.mode === 'chat' && <button className="tool" title="Search the web or read a public page for one message"
                 aria-pressed={!!web} onClick={() => reviewWeb(web ? undefined : '')}><GlobeIcon/>Web</button>}
               {chat.mode === 'chat' && !web && <button className="tool" title="Plan a cited report and approve a browsing budget"
-                aria-label="Research topic" onClick={() => reviewBudget({topic:chat.draft.trim(), searches:2, pages:4})}>
+                aria-label="Research topic" onClick={() => reviewBudget()}>
                 <BinocularsIcon/>Research</button>}
               <button className="tool" title="Create an image with FLUX.3 Klein" onClick={() => prepare(chat.imageDraft || chat.draft, chat.options)}>
                 <ImageIcon/>Image</button>
@@ -491,17 +547,21 @@ function App() {
             {samples.map(s => <button key={s.label} onClick={() => prepare(s.prompt, {...chat.options,shape:s.label === 'Product photo' ? 'square' : 'landscape'})}>
               {s.label}</button>)}
           </div>}
-          {home && !imageMode && <div className="shortcuts">
-            {prompts.slice(0, 4).map(p => <button key={p.label} onClick={() => insert(p.prompt)}>
+          {home && !imageMode && !emailDraft && <div className="shortcuts">
+            <button onClick={()=>openDraft(actionPrompt.prompt+'Anika will share the final floor plan by Tuesday. Jacob will confirm the movers and book the freight elevator by Friday. The team has yet to choose an entrance.',undefined,'Draft · Office move','actions')}><ListChecksIcon size={17}/>Try a meeting</button>
+            {prompts.filter(p=>p.label!=='Rewrite').slice(0, 3).map(p => <button key={p.label} onClick={() => insert(p.prompt)}>
               <p.icon size={17}/>{p.label}</button>)}
           </div>}
         </div>
       </div>
     </main>
     {panel && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
+      pending={pending} confirmContext={choice=>pending && void send(pending.retry,undefined,pending.expand,choice)}
+      selection={selection} review={review} reviewItems={reviewItems} draftTasks={draftTasks}
+      openDraft={(text,actions)=>openDraft(text,chat.project,actions?'Draft · Transcript':'Draft · Workflow',actions?'actions':'chat')}
       current={chat} chooseChat={chooseChat} insertLocal={useLocalText} attachLocal={attachLocal}
       researchDraft={researchDraft} approveResearch={job => void send(false, job)} busy={!!run || reading === id}
-      chats={recent} dismiss={() => {setResearchDraft(undefined); setPanel(undefined)}} clear={() => setPanel('clear')} confirm={clear}/>}
+      chats={recent} dismiss={() => {setPending(undefined); setReview(undefined); setSelection(''); setResearchDraft(undefined); setPanel(undefined)}} clear={() => setPanel('clear')} confirm={clear}/>}
   </div>
 }
 
