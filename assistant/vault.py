@@ -1,0 +1,197 @@
+"""One local, passphrase-protected archive. No plain-text database or recovery secret."""
+import asyncio
+import os
+import secrets
+import tempfile
+import time
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+MAGIC = b"FOLD\x01"
+MAX_BYTES = 32 * 1024 * 1024
+IDLE_SECONDS = 1800
+
+
+def uid() -> str:
+    return uuid4().hex
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+
+
+class Document(Record):
+    id: str = Field(default_factory=uid)
+    name: str
+    text: str
+    kind: Literal["file", "memory", "chat"]
+    added: float = Field(default_factory=time.time)
+
+
+class Passage(Record):
+    document: str
+    name: str
+    section: int
+    excerpt: str
+
+
+class Answer(Record):
+    id: str = Field(default_factory=uid)
+    created: float = Field(default_factory=time.time)
+    question: str
+    text: str
+    sources: list[Passage] = []
+
+
+class Schedule(Record):
+    id: str = Field(default_factory=uid)
+    name: str = Field(min_length=1, max_length=80)
+    kind: Literal["reminder", "ask", "meeting", "brief", "edit"]
+    text: str = Field(min_length=1, max_length=24000)
+    due: float
+    repeat: Literal["once", "daily", "weekly"]
+    enabled: bool = True
+    completed: bool = False
+    results: list[Answer] = []
+
+
+class Project(Record):
+    id: str = Field(default_factory=uid)
+    name: str
+    items: list[Document] = []
+    answers: list[Answer] = []
+    schedules: list[Schedule] = []
+
+
+class Archive(Record):
+    projects: list[Project] = []
+
+
+def find(items, key):
+    for item in items:
+        if item.id == key:
+            return item
+    raise HTTPException(404, "This item no longer exists. Reopen Projects.")
+
+
+def derive(secret: str, salt: bytes) -> AESGCM:
+    kdf = Argon2id(salt=salt, length=32, iterations=3, lanes=4, memory_cost=65536)
+    return AESGCM(kdf.derive(secret.encode("utf-8")))
+
+
+def save(path: Path, header: bytes, cipher: AESGCM, data: Archive, create=False):
+    raw = data.model_dump_json().encode()
+    if len(raw) > MAX_BYTES:
+        raise HTTPException(413, "Vault is full. Remove older documents or reports and try again.")
+    nonce = secrets.token_bytes(12)
+    protected = header + nonce + cipher.encrypt(nonce, raw, header)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        try:
+            tmp.write(protected)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            if create:
+                os.link(tmp.name, path)
+            else:
+                os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def open_archive(path: Path, secret: str, create: bool):
+    if create:
+        if path.exists():
+            raise HTTPException(409, "A vault exists. Use your existing passphrase to unlock it.")
+        header = MAGIC + secrets.token_bytes(16)
+        data = Archive()
+        cipher = derive(secret, header[len(MAGIC):])
+        save(path, header, cipher, data, create=True)
+    else:
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_BYTES + 128)
+        n = len(MAGIC) + 16
+        if not raw.startswith(MAGIC) or len(raw) < n + 28:
+            raise InvalidTag
+        header = raw[:n]
+        cipher = derive(secret, header[len(MAGIC):])
+        data = Archive.model_validate_json(cipher.decrypt(raw[n:n+12], raw[n+12:], header))
+    return data, cipher, header
+
+
+class Vault:
+    """All state transitions occur on the app event loop, writes are copy-on-write."""
+    def __init__(self, path: Path):
+        self.path = path
+        self.gate = asyncio.Lock()
+        self.retrieval_gate = asyncio.Lock()
+        self.sessions: dict[str, float] = {}
+        self.jobs: dict[str, asyncio.Task] = {}
+        self.indexes = {}
+        self.data: Archive | None = None
+        self.cipher = None
+        self.header = None
+        self.background = False
+        self.generation = 0
+
+    async def unlock(self, secret: str, create: bool) -> str:
+        async with self.gate:
+            generation = self.generation
+            try:
+                data, cipher, header = await asyncio.to_thread(open_archive, self.path, secret, create)
+            except (InvalidTag, ValidationError, ValueError):
+                raise HTTPException(403, "Could not unlock. Check the passphrase or restore a valid backup.") from None
+            except OSError:
+                raise HTTPException(503, "Fold could not open the vault on this Mac.") from None
+            if self.generation != generation or (self.data is not None and header != self.header):
+                raise HTTPException(409, "The vault changed. Please unlock again.")
+            if self.data is None:
+                self.data, self.cipher, self.header = data, cipher, header
+            token = secrets.token_urlsafe(32)
+            self.sessions[token] = time.monotonic() + IDLE_SECONDS
+            return token
+
+    def lock(self):
+        self.sessions.clear()
+        self.background = False
+        self.generation += 1
+        self.data = self.cipher = self.header = None
+        self.indexes.clear()
+        for task in self.jobs.values():
+            task.cancel()
+        self.jobs.clear()
+
+    def expire(self):
+        now = time.monotonic()
+        for token in list(self.sessions):
+            if self.sessions[token] <= now:
+                del self.sessions[token]
+        if self.data and not self.sessions and not self.background:
+            self.lock()
+
+    def check(self, token: str, *, touch=True) -> Archive:
+        self.expire()
+        if not self.data or token not in self.sessions:
+            raise HTTPException(401, "Unlock your vault to continue.")
+        if touch:
+            self.sessions[token] = time.monotonic() + IDLE_SECONDS
+        return self.data
+
+    def commit(self, change):
+        # Serialized on this process's event loop. There is no await between
+        # validation, atomic replacement and publication, even on cancellation.
+        updated = self.data.model_copy(deep=True)
+        result = change(updated)
+        try:
+            save(self.path, self.header, self.cipher, updated)
+        except OSError:
+            raise HTTPException(503, "Could not save your vault. Check free space and permissions.") from None
+        self.data = updated
+        return result

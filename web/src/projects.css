@@ -1,0 +1,74 @@
+.vault { color:var(--text); overflow-wrap:anywhere; min-width:0 }
+.vault [role=alert] { color:var(--danger); background:var(--soft); border-radius:9px; padding:9px 13px; white-space:pre-line }
+.vault button:disabled { opacity:.55 }
+.vault input:not([type=checkbox],[type=file]),.vault select,.vault textarea {
+  background:var(--bg); width:100%; min-width:0; border:1px solid var(--outline); border-radius:10px;
+  min-height:39px; padding:9px 11px; font:inherit; font-size:14px; color:var(--text); margin-top:5px;
+}
+.vault select { text-overflow:ellipsis }
+.vault textarea { min-height:82px; resize:vertical; line-height:1.55 }
+.vault :is(input,textarea,select):focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+.vault label { display:block; font-size:13px; font-weight:520; color:var(--ink); min-width:0 }
+.vault input,.vault select,.vault textarea { font-weight:420!important }
+.vault .solid { color:white; background:var(--blue); min-height:37px; border-radius:18px; padding:0 16px; font-size:13.5px; justify-self:start }
+.vault .solid:hover:not(:disabled) { background:#204ebe }
+.vault .outline { padding:0 12px; font-size:13px; height:36px }
+.vault .link { font-size:13px; color:var(--accent); padding:6px; gap:4px }
+.vault .link.risk { color:var(--danger); margin-left:auto }
+.vaultIntro,.vaultLine,.vaultTools,.vaultTabs { display:flex; align-items:center; gap:9px; min-width:0 }
+.vaultIntro,.vaultBackground,.vaultConfirm,.emptyProject { background:var(--soft); border-radius:13px; padding:16px }
+.vaultIntro { gap:14px }
+.vaultIntro svg { color:var(--accent); flex-shrink:0 }
+.vaultIntro b { font-size:16px }
+.vaultLine { flex-wrap:wrap }
+.vaultLine > b,.vaultLine > .entry,.vaultLine > select { min-width:0; flex:1; text-align:left }
+.vaultLine > select { margin:0; background-color:var(--soft); border-color:transparent; color:var(--ink) }
+.vaultLine[role=status] { color:var(--accent); background:var(--tint); padding:10px 12px; border-radius:10px; margin:9px 0 }
+.vaultTools { flex-wrap:wrap; margin-top:13px }
+.vaultChat {
+  display:flex; flex-wrap:wrap; align-items:center; gap:5px 14px; padding:10px 14px 13px;
+  background:var(--soft); border-radius:12px;
+}
+.vaultChat button.link { font-size:14px; gap:7px; margin-left:-6px }
+.vaultChat label { display:flex; align-items:center; gap:10px; margin-left:auto; font-size:13px }
+.vaultChat small { flex:0 0 100%; margin-top:0 }
+.vaultChat .switch { margin-left:0 }
+.vaultTools+small,.vaultBackground small { margin-top:9px }
+.vaultBackground,.vaultConfirm,.vaultEntries { margin-top:15px }
+.vaultBackground label { display:flex; align-items:center; gap:8px }
+.vaultBackground input { accent-color:var(--blue); width:16px; height:16px; flex:none }
+.vaultBackground svg { vertical-align:middle }
+.vaultForm,.unlock { display:grid; gap:14px; grid-template-columns:minmax(0,1fr) }
+.vaultForm { margin-top:12px }
+.vaultForm .vaultTools,.vaultForm .confirm,.vaultForm p,.unlock p { margin:0 }
+.vaultForm .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+.vaultTabs { margin:15px 0 16px; border-bottom:1px solid var(--border); gap:18px }
+.vaultTabs button { padding:8px 3px 11px; color:var(--muted); font-size:14px; font-weight:500; border-radius:0; border-bottom:2px solid transparent }
+.vaultTabs [aria-selected=true] { border-color:var(--accent); color:var(--accent) }
+.vaultEntries .vaultLine,.vaultJob,.vaultResult { border-bottom:1px solid var(--border); padding-block:9px }
+.vaultEntries .entry { justify-content:start; gap:11px; padding:5px }
+.vaultEntries svg,.vaultJob .vaultLine>svg { color:var(--muted) }
+.vaultEntries .entry small { font-size:12px }
+.vaultDetail p,.vaultJob p,.vaultResult p,.evidence p { white-space:pre-wrap; font-size:14px; color:var(--text); line-height:1.65 }
+.vaultDetail p,.vaultJob details>p { max-height:42dvh; overflow-y:auto; background:var(--soft); padding:15px; border-radius:10px }
+.vaultResult { padding:16px 0 11px }
+.vaultResult .vaultLine > b { font-size:15px }
+.vaultJob { margin:13px 0 }
+.vaultJob summary { font-size:13px; color:var(--accent); cursor:pointer; padding:9px 0 }
+.vaultJob .vaultResult { padding-left:12px; border-left:2px solid var(--outline) }
+.vaultJob .vaultResult:last-child { border-bottom:0 }
+.evidence details { padding:9px 11px; border-radius:9px; background:var(--soft); margin:7px 0 }
+.evidence summary { display:flex; align-items:center; gap:8px; padding:0; color:var(--muted); font-size:12px; cursor:pointer }
+.evidence summary b { flex:1; font-size:13px }
+.evidence details[open] svg { transform:rotate(180deg) }
+.evidence details>p { font-size:13.5px; padding:0; margin:8px 0 2px }
+.vaultResult .cite { padding:2px 6px; vertical-align:1px }
+@media(max-width:500px){
+  .vaultChat label { margin-left:0; justify-content:space-between; width:100%; margin-block:2px }
+  .vaultForm .pair { grid-template-columns:minmax(0,1fr) }
+  .vaultTabs { gap:10px; justify-content:space-between }
+  .vaultTabs button { font-size:13px }
+  .vault .vaultTools { gap:6px }
+  .vault .solid,.vault .outline { padding:0 12px; font-size:13px }
+  .vaultLine { gap:4px }
+}

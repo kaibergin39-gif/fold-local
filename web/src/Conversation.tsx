@@ -1,0 +1,204 @@
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowClockwiseIcon, BookmarkSimpleIcon, CheckIcon, CopyIcon, ImageIcon, GlobeIcon,
+  DownloadSimpleIcon, FileTextIcon, BookOpenIcon, ArrowsOutSimpleIcon, BinocularsIcon,
+  CaretDownIcon, FolderIcon, LockKeyIcon } from '@phosphor-icons/react'
+import type { Chat, ResearchJob, Source, Turn } from './client'
+import { ResearchStatus } from './Research'
+import { ActionItems, type ActionItem } from './ActionItems'
+import { Activity, ImageResult, Preview, type Prepare } from './Pictures'
+import { MissingArticle, Sources, withSources, type ReviewWeb } from './Web'
+
+const loadReply = () => import('./FormattedReply')
+const FormattedReply = lazy(loadReply)
+
+const matchLabels = {
+  keyword:'Keyword match', semantic:'Semantic match', both:'Keyword and semantic match',
+  preference:'Saved preference', overview:'Project overview',
+}
+const itemLabels = {file:'Document', chat:'Saved chat', memory:'Personal memory'}
+
+function ProjectSources({turn}:{turn:Turn}) {
+  const context=turn.projectContext
+  if (!context) return null
+  const {matches,semantic}=context
+  const name=turn.project?.name ?? 'Project'
+  if (!matches.length) return <div className="projectSources noMatches">
+    <FolderIcon size={16}/>No relevant passages in <b className="truncate">{name}</b>
+  </div>
+  return <details className="sources projectSources">
+    <summary>
+      <FolderIcon size={16}/>
+      <b>{matches.length} {matches.length===1 ? 'local passage':'local passages'}</b>
+      <span className="truncate">{name}</span><CaretDownIcon size={13}/>
+    </summary>
+    <ol>{matches.map((m,i)=><li key={i} tabIndex={-1}>
+      <span className="refNum">{i+1}</span>
+      <div>
+        <b>{m.name}</b>
+        <div className="site">{itemLabels[m.kind]} · Passage {m.section} · {matchLabels[m.match]}</div>
+        <p>{m.excerpt}</p>
+      </div>
+    </li>)}</ol>
+    {!semantic && <small>Semantic search was unavailable. Fold used keyword search.</small>}
+  </details>
+}
+
+function showPassage(turnId:string,index:number) {
+  const sources=document.getElementById(turnId)?.querySelector<HTMLDetailsElement>('details.projectSources')
+  if (!sources) return
+  sources.open=true
+  const row=sources.querySelectorAll('li')[index]
+  row?.focus({preventScroll:true})
+  row?.scrollIntoView({block:'nearest'})
+}
+
+function Copy({text}: {text: string}) {
+  const [label, setLabel] = useState('Copy reply')
+  useEffect(() => {
+    if (label === 'Copy reply') return
+    const reset = setTimeout(() => setLabel('Copy reply'), 2000)
+    return () => clearTimeout(reset)
+  }, [label])
+  return <button className="icon" title={label} aria-label={label} onClick={async () => {
+    try { await navigator.clipboard.writeText(text); setLabel('Copied') }
+    catch { setLabel('Select text to copy') }
+  }}>{label === 'Copied' ? <CheckIcon/> : <CopyIcon/>}
+    {label !== 'Copy reply' && <span className="feedback" role="status">{label}</span>}</button>
+}
+
+function download(text: string, report = false) {
+  const url = URL.createObjectURL(new Blob([text], {type: 'text/markdown;charset=utf-8'}))
+  const link = document.createElement('a')
+  link.download = report ? 'Fold research.md' : 'Fold reply.md'
+  link.href = url
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+type Props = {
+  chat: Chat
+  active?: string
+  busy: boolean
+  target?: string
+  toggleSaved: (id: string) => void
+  updateActions: (id: string, actions: ActionItem[]) => void
+  prepare: Prepare
+  reviewWeb: ReviewWeb
+  reviewBudget: (job: ResearchJob) => void
+  askPage: (page: Source) => void
+  expand?: () => void
+  retry?: () => void
+}
+
+export function Conversation({chat, active, busy, toggleSaved, retry, target, updateActions, prepare, reviewWeb, reviewBudget, askPage, expand}: Props) {
+  const area = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const openedReport = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (active) void loadReply()
+  }, [active])
+  useLayoutEffect(() => {
+    const el = area.current!
+    // Keep the bottom in view when a picture loads or the composer resizes.
+    const observer = new ResizeObserver(() => {
+      if (follow.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    observer.observe(el.firstElementChild!)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    follow.current = !target
+    if (target) document.getElementById(target)?.scrollIntoView({block: 'start'})
+  }, [chat.id, target, chat.turns.length])
+  useLayoutEffect(() => {
+    const el = area.current!
+    // Source-based replies arrive as one block. Keep their opening in view
+    // instead of scrolling straight past the answer to the bibliography.
+    const last = chat.turns.at(-1)
+    if ((last?.research || last?.web || last?.page || last?.projectContext) && last.answer && openedReport.current !== last.id) {
+      openedReport.current = last.id
+      if (follow.current) {
+        follow.current = false
+        document.getElementById(last.id)?.querySelector('.response')?.scrollIntoView({block:'start'})
+      }
+      return
+    }
+    if (follow.current) el.scrollTop = el.scrollHeight
+  }, [chat.turns, active, target])
+  return <div className="conversation" role="log" aria-label="Conversation" ref={area} onScroll={e => {
+    const el = e.currentTarget
+    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+  }}>
+    <div className="thread">
+      {chat.turns.map((t, i) => <section key={t.id} id={t.id}>
+        <div className="user">
+          {t.options?.reference && <Preview file={t.options.reference.file}/>}
+          {t.file && <span className="file"><FileTextIcon size={17}/><span className="truncate">{t.file.name}</span></span>}
+          {t.page && <span className="file"><FileTextIcon size={17}/>Local copy <span className="truncate">{t.page.title}</span></span>}
+          {t.web && <button className="file webInput" onClick={() => reviewWeb(t.web!.value,t.prompt)}
+            title={'Review again · ' + t.web.value}><GlobeIcon size={16}/><span className="truncate">{t.web.value}</span></button>}
+          <div className="bubble">{t.web?.kind === 'page' ? t.prompt.replace(t.web.value, 'this page') : t.prompt}</div>
+        </div>
+        <div className="response">
+          <img alt="Fold" className="avatar" src="/fold.png" />
+          <div className="answer">
+            {t.research && <ResearchStatus turn={t} active={active === t.id}/>}
+            {t.activity && <Activity events={t.activity} running={active === t.id} failed={!!t.error}/>}
+            {(active === t.id || t.error) && !t.answer && (t.web || t.page) && t.sources?.[0] && <div className="sourcePreview">
+              <span>{t.web?.kind === 'search' ? 'Search excerpt' : 'From the page'} · {t.sources[0].title}</span>
+              <p>{t.sources[0].excerpt}</p>
+            </div>}
+            {!t.activity && !t.answer && active === t.id && <div className="waiting" role="status">Working locally<span/><span/><span/></div>}
+            {t.actions && <ActionItems items={t.actions} onChange={items => updateActions(t.id,items)}/>}
+            {t.image && <ImageResult picture={t.image} turn={t} prepare={prepare}/>}
+            {!t.image && !t.actions && t.answer && <div className="markdown">
+              <Suspense fallback={t.answer}><FormattedReply answer={t.answer} sources={t.sources}
+                passages={t.projectContext?.matches} showPassage={index=>showPassage(t.id,index)}/></Suspense>
+            </div>}
+            {t.projectContext && <ProjectSources turn={t}/>}
+            {t.privateHistory && <div className="projectLocked"><LockKeyIcon size={16}/>Project sources hidden</div>}
+            {t.sources && <Sources sources={t.sources} search={!!t.research || t.web?.kind === 'search'}
+              review={url => reviewWeb(url, t.web?.kind === 'search' &&
+                t.prompt !== 'Answer my search using the sources.' ? t.prompt : undefined)}/>}
+            {t.webProposal && <button className="proposal outline" onClick={() => reviewWeb(t.webProposal!,t.prompt)}>
+              <GlobeIcon size={17}/> Review web request</button>}
+            {t.proposal && <button className="proposal outline" onClick={() => prepare(t.proposal!)}>
+              <ImageIcon size={17}/> Review image prompt</button>}
+            {t.error && <p className="error">{t.error}</p>}
+            {t.id !== active && <div className="actions">
+              {t.answer && <>
+                <Copy text={t.image ? t.prompt : withSources(t)}/>
+                {t.research ? <button className="reportExport" title="Download report as Markdown"
+                  onClick={() => download(withSources(t), true)}><DownloadSimpleIcon/>Download report</button> :
+                  !t.image && <button className="icon" title="Download Markdown" aria-label="Download Markdown"
+                  onClick={() => download(withSources(t))}><DownloadSimpleIcon/></button>}
+                <button className={'icon' + (t.saved ? ' selected' : '')} title={t.saved ? 'Unsave reply' : 'Save reply in this tab'}
+                  aria-label={t.saved ? 'Unsave reply' : 'Save reply'} onClick={() => toggleSaved(t.id)}>
+                  <BookmarkSimpleIcon weight={t.saved ? 'fill' : 'regular'}/></button>
+              </>}
+              {t.error && t.web && <button className="retry" onClick={() => reviewWeb(t.web!.value,t.prompt)}>
+                <ArrowClockwiseIcon/>Review web request</button>}
+              <MissingArticle turn={t} review={reviewWeb}/>
+              {t.sources?.[0]?.pageText && !busy && <button className="retry more" onClick={() => askPage(t.sources![0])}
+                title="Use the local copy without visiting the website again"><BookOpenIcon/>Ask this page</button>}
+              {t.web?.kind === 'search' && !busy && <button className="retry more"
+                onClick={() => reviewBudget({topic:t.web!.value, searches:2, pages:4})}>
+                <BinocularsIcon/>Research further</button>}
+              {i === chat.turns.length - 1 && expand && !busy && t.mode === 'chat' && t.answer &&
+                !t.error && (!t.web || t.sources?.[0]?.pageText) && !t.webProposal && !t.proposal &&
+                <button className="retry more" onClick={expand}
+                  title={t.sources?.[0]?.pageText ? 'Explain in depth using the local page copy' : 'Get a more detailed local answer'}>
+                  <ArrowsOutSimpleIcon/>Go deeper</button>}
+              {t.research && !busy && <button className="retry" onClick={() => reviewBudget(t.research!)}>
+                <ArrowClockwiseIcon/>Review budget</button>}
+              {retry && i === chat.turns.length - 1 && !busy && !t.saved && !t.image && !t.actions && !t.web && !t.research && !t.privateHistory &&
+                <button className={t.answer ? 'icon' : 'retry'} title="Retry" aria-label="Retry" onClick={retry}>
+                  <ArrowClockwiseIcon/>{!t.answer && 'Retry'}</button>}
+            </div>}
+          </div>
+        </div>
+      </section>)}
+    </div>
+  </div>
+}

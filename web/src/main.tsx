@@ -1,0 +1,510 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ArrowUpIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ChatCircleIcon, FileTextIcon,
+  GearSixIcon, IconContext, MagnifyingGlassIcon, PaperclipIcon, PlusIcon, ShieldCheckIcon, ImageIcon, ListChecksIcon,
+  SidebarSimpleIcon, SquareIcon, SquaresFourIcon, TrashIcon, XIcon, GlobeIcon, BinocularsIcon,
+  FoldersIcon, FolderPlusIcon, MicrophoneIcon, PlugsConnectedIcon, FlowArrowIcon, CalendarDotsIcon } from '@phosphor-icons/react'
+import { type Chat, type Depth, type Source, type Turn, type State, type ImageOptions, type ResearchJob, defaults, applyPacket, newChat, readDocument, reply, sameScope, status, title } from './client'
+import { ImageControls, Preview, samples } from './Pictures'
+import { actionSummary } from './ActionItems'
+import { WebField, webRequest, webProblem } from './Web'
+import { labels, type Panel, Panels } from './panels'
+import { Conversation } from './Conversation'
+import { actionPrompt, prompts } from './prompts'
+import { clearConnectors } from './Connectors'
+import { ChatContextPicker } from './ChatContext'
+import { lockVault, type ChatScope } from './projectApi'
+import '@fontsource-variable/geist'
+import './style.css'
+
+type Run = { chat: string; turn: string; controller: AbortController; project?:string }
+const mobile = window.matchMedia('(max-width: 760px)')
+
+function App() {
+  const [chats, setChats] = useState<Chat[]>(() => [newChat()])
+  const [id, setId] = useState(chats[0].id)
+  const [target, setTarget] = useState<string>()
+  const [open, setOpen] = useState(!mobile.matches)
+  const [panel, setPanel] = useState<Panel>()
+  const [researchDraft, setResearchDraft] = useState<ResearchJob>()
+  const [removing, setRemoving] = useState('')
+  const [think, setThink] = useState(false)
+  const [detail, setDetail] = useState<Depth>('balanced')
+  const [dark, setDark] = useState(false)
+  const [scenery, setScenery] = useState(true)
+  const [state, setState] = useState<State>('loading')
+  const [run, setRun] = useState<Run>()
+  const [reading, setReading] = useState<string>()
+  const [warning, setWarning] = useState('')
+  const [drag, setDrag] = useState(false)
+  const [imagesInstalled, setImagesInstalled] = useState<boolean>()
+  const input = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const chat = chats.find(c => c.id === id)!
+  const home = chat.turns.length === 0
+  const recent = chats.filter(c => c.turns.length)
+  const active = run?.chat === id ? run.turn : undefined
+  const imageMode = chat.mode === 'image'
+  const web = chat.mode === 'chat' && chat.webDraft !== undefined ? webRequest(chat.webDraft) : undefined
+  const scope = chat.mode === 'chat' && !web && !chat.page ? chat.project : undefined
+  const lastTurn = chat.turns.at(-1)
+  const canRepeat = lastTurn && sameScope(lastTurn, scope)
+  const webBusy = !!run && chats.some(c => c.turns.some(t => t.id === run.turn && t.web))
+  const researching = !!run && chats.some(c => c.turns.some(t => t.id === run.turn && t.research))
+  const invalidWeb = !!web && (!web.value || !!webProblem(web))
+  const draft = imageMode ? chat.imageDraft : chat.draft
+  const reference = chat.options.reference
+  const seedError = imageMode && Number(chat.options.seed) > 4294967295
+  const imageBusy = !!run && chats.some(c => c.turns.some(t => t.id === run.turn && t.mode === 'image'))
+
+  useEffect(() => {
+    function invalidate(e:Event) {
+      // Keep visible replies separate from reusable history after a lock or source change.
+      const change = (e as CustomEvent<{id:string;op:string;name?:string}>).detail
+      const affected = (project?:string) => !!project && (!change || change.id === project)
+      if (affected(run?.project) && change?.op !== 'rename') {
+        run?.controller.abort(change ? 'The project changed. Ask again.' : 'Unlock Projects and select a project to continue.')
+      }
+      setChats(prev => prev.map(c => {
+        let project = c.project
+        if (project && affected(project.id)) {
+          if (!change || change.op === 'delete') project = undefined
+          else if (change.op === 'rename') project = change.name ? {...project,name:change.name} : undefined
+        }
+        if (change?.op === 'rename') return {...c, project}
+        return {...c, project, turns:c.turns.map(t => affected(t.project?.id)
+          ? {...t, privateHistory:true, project:undefined, projectContext:undefined} : t)}
+      }))
+    }
+    window.addEventListener('fold-vault-lock',invalidate)
+    window.addEventListener('fold-project-change',invalidate)
+    return () => {
+      window.removeEventListener('fold-vault-lock',invalidate)
+      window.removeEventListener('fold-project-change',invalidate)
+    }
+  }, [run])
+
+  useEffect(() => {
+    if (!imageMode) return
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    async function check() {
+      const available = await fetch('/api/image/status').then(r => r.json()).then(s => s.installed).catch(() => undefined)
+      if (!active) return
+      setImagesInstalled(available)
+      if (!available) timer = setTimeout(check, 5000)
+    }
+    void check()
+    return () => {active = false; clearTimeout(timer)}
+  }, [imageMode])
+
+  useEffect(() => {
+    let stop = false
+    let timer: ReturnType<typeof setTimeout>
+    async function check() {
+      const current = await status().catch(() => 'disconnected' as const)
+      if (!stop) {
+        setState(current)
+        timer = setTimeout(check, current === 'ready' ? 6000 : 1100)
+      }
+    }
+    void check()
+    const resize = () => setOpen(!mobile.matches)
+    mobile.addEventListener('change', resize)
+    return () => { stop = true; clearTimeout(timer); mobile.removeEventListener('change', resize) }
+  }, [imageBusy])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  }, [dark])
+
+  useEffect(() => {
+    function shortcuts(e: KeyboardEvent) {
+      if (panel) return
+      if (e.key === 'Escape' && mobile.matches && open) setOpen(false)
+      if (!(e.metaKey || e.ctrlKey)) return
+      if (e.key.toLowerCase() === 'k') setPanel('search')
+      else if (e.key.toLowerCase() === 'o' && e.shiftKey) startNew()
+      else if (e.key === ',') setPanel('settings')
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', shortcuts)
+    return () => window.removeEventListener('keydown', shortcuts)
+  })
+
+  function select(chatId: string, turnId?: string) {
+    setId(chatId)
+    setTarget(turnId)
+    setWarning('')
+    if (mobile.matches) setOpen(false)
+    setPanel(undefined)
+  }
+
+  function startNew(image = false) {
+    const empty = chats.find(c => !c.turns.length && !c.draft && !c.imageDraft && !c.file && !c.project)
+    const next = empty ? {...empty} : newChat()
+    next.project = undefined
+    next.mode = image ? 'image' : 'chat'
+    next.webDraft = undefined
+    setChats(prev => [next, ...prev.filter(c => c.id !== next.id)])
+    select(next.id)
+    requestAnimationFrame(() => input.current?.focus())
+  }
+
+  function edit(update: Partial<Chat>) {
+    setChats(prev => prev.map(c => c.id === id ? {...c, ...update} : c))
+  }
+
+  function chooseChat(project?:ChatScope) {
+    edit({project, mode:'chat', webDraft:undefined, page:undefined})
+    setWarning('')
+    setPanel(undefined)
+    if (mobile.matches) setOpen(false)
+    if (!scope || project?.id !== scope.id || panel) requestAnimationFrame(() => input.current?.focus())
+  }
+
+  function editTurn(turnId: string, update: (turn: Turn) => Turn) {
+    setChats(prev => prev.map(c => c.id === id
+      ? {...c, turns: c.turns.map(t => t.id === turnId ? update(t) : t)} : c))
+  }
+
+  function insert(text: string) {
+    const actions = text === actionPrompt.prompt
+    edit({draft: text + chat.draft, mode: actions ? 'actions' : 'chat', webDraft: actions ? undefined : chat.webDraft})
+    setPanel(undefined)
+    setWarning('')
+    if (mobile.matches) setOpen(false)
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.setSelectionRange(text.length, text.length)
+    })
+  }
+
+  function prepare(prompt: string, options: ImageOptions = defaults) {
+    edit({mode:'image', imageDraft: prompt, options, webDraft:undefined})
+    setWarning('')
+    requestAnimationFrame(() => input.current?.focus())
+  }
+
+  function useLocalText(text:string) {
+    // Keep imported text in the local composer. Never inherit a public web field.
+    const joined = text.trimEnd() + (chat.draft ? '\n\n' + chat.draft : '')
+    if (joined.length > 24000 || imageMode) {
+      const next = newChat()
+      if (text.trimEnd().length > 24000) {
+        next.file = {name:'Selected text.txt', text:text.trimEnd().slice(0,24000)}
+        setWarning('Only the first 24,000 characters fit in chat. The original stays in its source.')
+      } else next.draft = text.trimEnd()
+      setChats(prev=>[next,...prev])
+      setId(next.id)
+    } else edit({draft:joined,mode:'chat',webDraft:undefined,page:undefined})
+    setPanel(undefined)
+    if (mobile.matches) setOpen(false)
+    requestAnimationFrame(()=>input.current?.focus())
+  }
+
+  function attachLocal(name:string,text:string) {
+    const file={name:name.slice(0,255),text}
+    if (chat.file || reading===id || imageMode || chat.page) {
+      const next = {...newChat(),file}
+      setChats(prev=>[next,...prev])
+      select(next.id)
+    } else {
+      edit({mode:'chat',webDraft:undefined,file})
+      select(id)
+    }
+    requestAnimationFrame(()=>input.current?.focus())
+  }
+
+  function reviewWeb(value?:string, question?:string) {
+    // Focus only when opening or explicitly reviewing. A delayed focus on
+    // each keystroke could move private instructions into the public field.
+    if (value === undefined) input.current?.focus()
+    else document.querySelector<HTMLInputElement>('.webField input')?.focus()
+    // Keep instructions in the local textarea. Never concatenate them into
+    // the public query, or overwrite a draft typed while a reply was running.
+    const privateDraft = question && question.trim() !== value ? question : ''
+    edit({mode:'chat', webDraft:value, draft:chat.draft || privateDraft, page:undefined})
+    setWarning('')
+  }
+
+  function askPage(source: Source) {
+    edit({mode:'chat', webDraft:undefined, page:source})
+    setWarning('')
+    requestAnimationFrame(() => input.current?.focus())
+  }
+
+  async function attach(file?: File) {
+    if (!file || reading) return
+    if (imageMode) {
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+        setWarning('Choose a PNG, JPEG or WebP up to 5 MiB.')
+        return
+      }
+      edit({options:{...chat.options,reference:{name:file.name, file}}})
+      setWarning('')
+      input.current?.focus()
+      return
+    }
+    setReading(id)
+    setWarning('')
+    try {
+      edit({file: await readDocument(file)})
+      input.current?.focus()
+    } catch (e) { setWarning((e as Error).message) }
+    finally { setReading(undefined) }
+  }
+
+  function reviewBudget(previous?: ResearchJob) {
+    setResearchDraft(previous)
+    if (mobile.matches) setOpen(false)
+    setPanel('research')
+  }
+
+  async function send(retry = false, research?:ResearchJob, expand = false) {
+    if (run || state !== 'ready' || reading === id) return
+    if (!retry && !research && (invalidWeb || seedError || (imageMode && (!imagesInstalled || draft.length > 1600)))) return
+    const last = chat.turns.at(-1)
+    const savedPage = last?.sources?.[0]?.pageText ? last.sources[0] : undefined
+    const prompt = expand ? (savedPage
+      ? 'Go deeper on the previous answer using this page. Explain the important details, context and limitations.'
+      : 'Go deeper on the previous answer. Explain the important details and give a concrete example.') :
+      draft.trim() || (web ? (web.kind === 'page' ? 'Summarize this page.' : 'Answer my search using the sources.')
+      : !imageMode && chat.file
+      ? (chat.mode === 'actions' ? actionPrompt.prompt.trim() : 'Summarize this document.') : '')
+    if (!retry && !research && !prompt) return
+    if ((retry || expand) && !canRepeat) {
+      setWarning('The project or memory setting has changed. Send a new question with the current settings.')
+      return
+    }
+    if (retry && (last?.web || last?.research)) return
+    if (expand && (!last || web || (last.web && !savedPage) || last.research || chat.mode !== 'chat')) return
+    const turn: Turn = research ? {id:crypto.randomUUID(), mode:'research', prompt:research.topic, answer:'', research}
+      : expand ? {id:crypto.randomUUID(), mode:'chat', prompt, answer:'', detail:'detailed', page:savedPage, project:scope}
+      : retry ? {...chat.turns.at(-1)!, detail, answer: '', error: undefined, activity: undefined, projectContext:undefined, proposal: undefined, webProposal: undefined}
+      : {id: crypto.randomUUID(), mode:chat.mode, prompt, answer: '', web, project:scope,
+          detail, page: chat.mode === 'chat' && !web ? chat.page : undefined,
+          file: imageMode ? undefined : chat.file, options: imageMode ? chat.options : undefined}
+    const turns = [...(retry ? chat.turns.slice(0, -1) : chat.turns), turn]
+    const next: Chat = {...chat, turns}
+    if (research) {
+      setPanel(undefined)
+      setResearchDraft(undefined)
+      next.mode = 'chat'
+      next.webDraft = undefined
+      next.page = undefined
+      if (research.topic === chat.draft.trim()) next.draft = ''
+    } else if (!retry && !expand && imageMode) {
+      next.imageDraft = ''
+      next.options = {...chat.options, reference:undefined, seed:''}
+    } else if (!retry && !expand) {
+      next.mode = 'chat'
+      next.webDraft = undefined
+      next.page = undefined
+      next.draft = ''
+      next.file = undefined
+    }
+    setChats(prev => [next, ...prev.filter(c => c.id !== id)])
+    setTarget(undefined)
+    setWarning('')
+    const controller = new AbortController()
+    setRun({chat: id, turn: turn.id, controller, project:turn.project?.id})
+    try {
+      for await (const part of reply(turns, think, controller.signal)) {
+        if (!controller.signal.aborted) editTurn(turn.id, t => applyPacket(t, part))
+      }
+    } catch (error) {
+      const message = !controller.signal.aborted ? (error as Error).message
+        : typeof controller.signal.reason === 'string' ? controller.signal.reason
+        : research ? 'Research stopped. No further requests will run.' : 'Stopped.'
+      editTurn(turn.id, t => ({...t, error: message}))
+    } finally { setRun(undefined) }
+  }
+
+  function clear() {
+    const all = panel === 'clear'
+    if (all) {
+      clearConnectors()
+      void lockVault().catch(e=>setWarning(e.message))
+    }
+    if (all || run?.chat === removing) run?.controller.abort()
+    const remaining = all ? [] : chats.filter(c => c.id !== removing)
+    if (!remaining.length) remaining.push(newChat())
+    setChats(remaining)
+    if (all || removing === id) select(remaining[0].id)
+    setPanel(undefined)
+  }
+
+  const hint = seedError ? 'Use a seed between 0 and 4294967295.'
+    : imageMode && draft.length > 1600 ? 'Shorten the image description to 1,600 characters.'
+    : state === 'error' ? 'Model unavailable. Stop Fold and run Setup.command to check the installation.'
+    : state === 'disconnected' ? 'Connection lost. Open Start Fold.command to reconnect.'
+    : imageMode && imagesInstalled === false ? 'Run Install Images.command to install FLUX.3 on this Mac.'
+    : state === 'loading' ? 'Loading Neutrino-2 on this Mac…'
+    : (imageBusy || state === 'rendering') ? 'Chat will resume when the image finishes rendering.'
+    : run && !active ? 'Finishing another chat. You can send your message when it’s done.'
+    : ''
+
+  return <div className={'app' + (open ? ' open' : '')}>
+    {open && <>
+      <button className="backdrop" tabIndex={-1} aria-label="Close menu" onClick={() => setOpen(false)} />
+      <aside aria-label="Sidebar">
+        <div className="brand">
+          <img alt="" src="/fold.png"/><span>Fold</span>
+          <button title="Close sidebar" className="icon" aria-label="Close sidebar" onClick={() => setOpen(false)}>
+            <SidebarSimpleIcon size={20}/></button>
+        </div>
+        <nav>
+          <button className="newChat" onClick={() => startNew()}><PlusIcon weight="bold"/>New chat<kbd>⇧ ⌘ O</kbd></button>
+          <button onClick={() => setPanel('projects')}><FoldersIcon/>Projects</button>
+          <button onClick={() => reviewBudget()}><BinocularsIcon/>Research</button>
+          <button className={home && imageMode ? 'selected' : ''} onClick={() => startNew(true)}><ImageIcon/>Create image</button>
+          <button onClick={() => setPanel('workflows')}><FlowArrowIcon/>Workflows</button>
+          <button onClick={() => setPanel('voice')}><MicrophoneIcon/>Voice</button>
+          <button onClick={() => setPanel('schedules')}><CalendarDotsIcon/>Schedules</button>
+          <button onClick={() => setPanel('connectors')}><PlugsConnectedIcon/>Connectors</button>
+          <div className="navRule"/>
+          <button onClick={() => setPanel('search')}><MagnifyingGlassIcon/>Search chats<kbd>⌘ K</kbd></button>
+          <button onClick={() => setPanel('prompts')}><SquaresFourIcon/>Prompt library</button>
+          <button onClick={() => setPanel('saved')}><BookmarkSimpleIcon/>Saved replies</button>
+        </nav>
+        <h3>Recent chats</h3>
+        <div className="recent">
+          {!recent.length && <div className="empty">Your chats will appear here.</div>}
+          {recent.map(c => <div key={c.id} className={'recentRow' + (c.id === id ? ' current' : '')}>
+            <button onClick={() => select(c.id)} title={title(c)}>{c.turns[0]?.research ? <BinocularsIcon size={17}/> :
+              c.turns[0]?.mode === 'image' ? <ImageIcon size={17}/> : <ChatCircleIcon size={17}/>}
+              <span className="truncate">{title(c)}</span></button>
+            <button className="icon remove" aria-label="Delete chat" title="Delete chat"
+              onClick={() => {setRemoving(c.id); setPanel('remove')}}><TrashIcon size={16}/></button>
+          </div>)}
+        </div>
+        <div className="sidebarEnd">
+          <button onClick={() => setPanel('settings')}><GearSixIcon/>Settings<kbd>⌘ ,</kbd></button>
+        </div>
+      </aside>
+    </>}
+    <main className={home ? 'home' : 'chat'}>
+      <header>
+        {!open && <button className="icon" aria-label="Open sidebar" title="Open sidebar"
+          onClick={() => setOpen(true)}><SidebarSimpleIcon size={21}/></button>}
+        <button className="model" title={imageMode ? 'Local image model' : labels[state]} onClick={() => setPanel(imageMode ? 'flux' : 'model')}>
+          <i className={imageMode && !imagesInstalled ? 'loading' : state}/>{imageMode ? 'FLUX.3 Klein' : 'Neutrino-2'}
+          {!imageMode && <span className="depthHint">{detail}</span>}<CaretDownIcon size={14} weight="bold"/>
+        </button>
+        {!home && chat.turns.some(t=>t.answer) && <button className="icon saveProject" title="Save chat to a project"
+          aria-label="Save chat to a project" onClick={()=>setPanel('saveProject')}><FolderPlusIcon/></button>}
+        <button className={'privacy' + (web || webBusy || researching ? ' webOn' : '')} onClick={() => setPanel('privacy')}>
+          {researching ? <><BinocularsIcon size={18}/>Researching</> :
+           web || webBusy ? <><GlobeIcon size={18}/>{webBusy ? 'Using web' : 'Web for one turn'}</> :
+            <><ShieldCheckIcon size={18}/>On device</>}</button>
+      </header>
+      {home && scenery && <div className="landscape" aria-hidden="true"/>}
+      {!home && <Conversation chat={chat} active={active} busy={!!run} target={target}
+        prepare={prepare} reviewWeb={reviewWeb} reviewBudget={reviewBudget} askPage={askPage}
+        expand={canRepeat && !web && !chat.page && chat.mode === 'chat' ? () => void send(false, undefined, true) : undefined}
+        updateActions={(turnId,actions) => editTurn(turnId, t => ({...t,actions,answer:actionSummary(actions)}))}
+        toggleSaved={turnId => editTurn(turnId, t => ({...t, saved: !t.saved}))}
+        retry={canRepeat ? () => void send(true) : undefined} />}
+      <div className="workspace">
+        <div className="center">
+          {home && <div className="greeting">
+            <img className="bird" src="/fold.png" alt=""/>
+            <h1>{imageMode ? 'What would you like to create?' : 'How can I help today?'}</h1>
+          </div>}
+          <div className={'composer' + (drag ? ' drag' : '')}
+            onDragOver={e => { if (e.dataTransfer.types.includes('Files')) {e.preventDefault(); setDrag(true)} }}
+            onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false) }}
+            onDrop={e => {
+              e.preventDefault()
+              setDrag(false)
+              if (e.dataTransfer.files.length > 1) setWarning('Attach one file per message.')
+              else void attach(e.dataTransfer.files[0])
+            }}>
+            {web && <WebField draft={chat.webDraft!}
+              setDraft={v => v === undefined ? reviewWeb() : edit({webDraft:v})} submit={() => void send()}/>}
+            {!web && chat.mode === 'chat' && chat.page && <div className="file cachedPage" title="Using the page text already in this tab">
+              <FileTextIcon size={17}/><b>Local copy</b><span className="truncate">{chat.page.title}</span>
+              <button aria-label="Remove page" onClick={() => edit({page:undefined})}><XIcon size={15}/></button>
+            </div>}
+            {chat.mode !== 'chat' && <div className="modeBar">
+              <button onClick={() => {edit({mode:'chat'});setWarning('')}} aria-label="Return to chat">
+                {imageMode ? <ImageIcon size={16}/> : <ListChecksIcon size={16}/>}
+                {imageMode ? 'Image' : 'Action items'}<XIcon size={14}/></button>
+              {imageMode && <span>{draft.length} / 1600</span>}
+            </div>}
+            {imageMode && reference && <div className="file">
+              <Preview file={reference.file}/><span className="truncate">{reference.name}</span>
+              <button aria-label="Remove reference" onClick={() => edit({options:{...chat.options,reference:undefined}})}><XIcon size={15}/></button>
+            </div>}
+            {!imageMode && (chat.file || reading === id) && <div className="file"><FileTextIcon size={17}/>
+              <span className="truncate">{reading === id ? 'Reading locally…' : chat.file?.name}</span>
+              {chat.file && <button aria-label="Remove attachment" onClick={() => edit({file:undefined})}><XIcon size={14}/></button>}
+            </div>}
+            <textarea ref={input} aria-label={imageMode ? 'Image prompt' : 'Message Fold'} rows={2} placeholder={drag ? 'Drop your file here'
+                : imageMode ? (reference ? 'Describe your edits…' : 'Describe the subject, setting, lighting and style…')
+                : chat.mode === 'actions' ? 'Paste your notes or attach a document…'
+                : web ? 'Optional instructions for Fold, kept on this Mac…'
+                : chat.page ? 'Ask about this page without going online…'
+                : chat.file ? 'Ask about this file, or send to summarize…' : home ? 'Ask Fold anything…' : 'Ask a follow-up…'}
+              value={draft} maxLength={imageMode ? 1600 : 24000} spellCheck={false} autoCorrect="off" autoComplete="off"
+              onChange={e => {edit(imageMode ? {imageDraft:e.target.value} : {draft:e.target.value}); setWarning('')}}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  void send()
+                }
+              }}/>
+            <div className={'toolRow' + (chat.mode === 'chat' ? ' chatTools' : '')}>
+              <input ref={picker} type="file" accept={imageMode ? 'image/png,image/jpeg,image/webp' : '.txt,.md,.csv,.pdf,.docx'} hidden
+                onChange={e => { void attach(e.target.files?.[0]); e.target.value = '' }}/>
+              {imageMode ? <ImageControls options={chat.options} change={options => edit({options})} pick={() => picker.current?.click()}/> : <>
+              <button className="tool" title="Attach TXT, Markdown, CSV, DOCX or PDF · Up to 5 MiB and 24,000 characters"
+                disabled={!!reading} onClick={() => picker.current?.click()}><PaperclipIcon/>Attach</button>
+              <button className="tool" title="Spend more time on complex requests" aria-pressed={think}
+                onClick={() => setThink(!think)}><BrainIcon/>Think</button>
+              {chat.mode === 'chat' && !web && !chat.page && <ChatContextPicker key={id} value={scope}
+                disabled={!!run} onChange={chooseChat} openProjects={() => setPanel('projects')}/>}
+              {chat.mode === 'chat' && <button className="tool" title="Search the web or read a public page for one message"
+                aria-pressed={!!web} onClick={() => reviewWeb(web ? undefined : '')}><GlobeIcon/>Web</button>}
+              {chat.mode === 'chat' && !web && <button className="tool" title="Plan a cited report and approve a browsing budget"
+                aria-label="Research topic" onClick={() => reviewBudget({topic:chat.draft.trim(), searches:2, pages:4})}>
+                <BinocularsIcon/>Research</button>}
+              <button className="tool" title="Create an image with FLUX.3 Klein" onClick={() => prepare(chat.imageDraft || chat.draft, chat.options)}>
+                <ImageIcon/>Image</button>
+              <button className="icon micTool" aria-label="Record or transcribe audio" title="Voice" onClick={()=>setPanel('voice')}>
+                <MicrophoneIcon/></button>
+              </>}
+              {active
+                ? <button className="send" title="Stop" aria-label="Stop" onClick={() => run?.controller.abort()}>
+                    <SquareIcon size={15} weight="fill" /></button>
+                : <button className="send" title={imageMode ? 'Generate image' : 'Send message'} aria-label={imageMode ? 'Generate image' : 'Send message'} onClick={() => void send()}
+                    disabled={!!run || state !== 'ready' || reading === id || (imageMode ? !imagesInstalled || !draft.trim() || seedError || draft.length > 1600 : web ? invalidWeb : !draft.trim() && !chat.file)}>
+                    <ArrowUpIcon weight="bold" size={21}/></button>}
+            </div>
+          </div>
+          {(hint || warning) && <div role="status" className="notice">{warning || hint}
+            {warning && <button aria-label="Dismiss" onClick={() => setWarning('')}><XIcon size={15}/></button>}
+          </div>}
+          {home && imageMode && <div className="shortcuts imageSamples">
+            {samples.map(s => <button key={s.label} onClick={() => prepare(s.prompt, {...chat.options,shape:s.label === 'Product photo' ? 'square' : 'landscape'})}>
+              {s.label}</button>)}
+          </div>}
+          {home && !imageMode && <div className="shortcuts">
+            {prompts.slice(0, 4).map(p => <button key={p.label} onClick={() => insert(p.prompt)}>
+              <p.icon size={17}/>{p.label}</button>)}
+          </div>}
+        </div>
+      </div>
+    </main>
+    {panel && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
+      current={chat} chooseChat={chooseChat} insertLocal={useLocalText} attachLocal={attachLocal}
+      researchDraft={researchDraft} approveResearch={job => void send(false, job)} busy={!!run || reading === id}
+      chats={recent} dismiss={() => {setResearchDraft(undefined); setPanel(undefined)}} clear={() => setPanel('clear')} confirm={clear}/>}
+  </div>
+}
+
+createRoot(document.getElementById('root')!).render(
+  <IconContext.Provider value={{ size: 19, weight: 'regular' }}><App/></IconContext.Provider>
+)

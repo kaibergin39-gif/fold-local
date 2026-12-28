@@ -1,0 +1,36 @@
+dialog:has(.voicePanel) { width: min(620px, calc(100% - 32px)) }
+.voiceTrust, .voiceLanguage, .voiceActions, .voiceLine, .voiceLine b, .voiceFooter, .voiceDownloads {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.voicePanel button:disabled { opacity: .44 }
+.voiceTrust { color: var(--accent); font-size: 13px; font-weight: 500; gap: 6px }
+.voiceTrust span { flex: 1 }
+.voiceActions { background: var(--soft); border-radius: 14px; justify-content: center; margin: 18px 0; padding: 28px 12px }
+.voiceMain { background: var(--blue); color: white; padding: 0 16px; height: 36px }
+.voiceMain:hover:not(:disabled) { background: #204ab0 }
+.voiceActions button { height: 42px; min-width: 136px }
+.voiceLanguage { justify-content: space-between; font-weight: 500; margin: 14px 0 }
+.voiceLanguage select {
+  max-width: 100%; background: var(--bg); color: var(--text); font: inherit; font-weight: 400;
+  font-size: 13px; border: 1px solid var(--outline); border-radius: 9px; padding: 8px;
+}
+.voiceLine { margin: 20px 0 12px; color: var(--muted); font-size: 13px; min-height: 24px }
+.voiceLine b { font-size: 14px; color: var(--ink); margin-right: auto }
+.voiceLine i { width: 9px; height: 9px; background: var(--danger); border-radius: 50%; display: inline-block }
+.voiceTime { font-variant-numeric: tabular-nums }
+.voicePanel progress { width: 100%; height: 6px; accent-color: var(--blue); display: block; margin: 14px 0 }
+.voicePanel textarea { display: block; width: 100%; color: var(--text); border-radius: 12px; padding: 13px;
+  resize: vertical; min-height: 118px; max-height: 42dvh; border: 1px solid var(--outline);
+  line-height: 1.65; caret-color: var(--accent); font-size: 15px }
+.voicePanel textarea:focus { outline: 1px solid var(--accent) }
+.voiceFooter { justify-content: flex-end; margin-top: 20px }
+.voiceFooter button:first-child { margin-right: auto }
+.voiceDownloads { margin: 6px -6px 10px; gap: 2px }
+.voiceDownloads button { color: var(--accent); padding: 6px; font-size: 13px; gap: 5px }
+.voicePanel .voiceError { color: var(--danger); font-size: 13px; margin-top: 14px }
+@media (max-width: 520px) {
+  .voiceActions { padding: 14px }
+  .voiceActions button, .voiceLine button { width: 100% }
+  .voiceFooter button { flex: auto }
+  .voiceTrust { font-size: 12px }
+}

@@ -1,0 +1,88 @@
+dialog:has(.connectors) { width: min(680px, calc(100% - 28px)); max-height: 94dvh }
+.connectors { overflow-wrap: anywhere; font-size: 14px; color: var(--text) }
+.connectors small { font-size: 12.5px }
+.connectorRow, .connectorSuggest, .connectorRemember, .connectorPermissions li {
+  display: flex; align-items: center; gap: 9px;
+}
+.connectorRow > svg, .connectorGrid svg, .connectors summary { color: var(--accent) }
+.connectorRow > span { flex: 1; font-size: 13px; color: var(--muted) }
+.connectorNav { margin: -4px 0 16px; flex-wrap: wrap }
+.connectorSuggest, .connectors fieldset input {
+  border-radius: 10px; border: 1px solid var(--outline); padding: 10px 12px; font-size: 14px;
+}
+.connectorSuggest { padding: 5px 6px 5px 13px; margin-bottom: 6px }
+.connectorSuggest > input { flex: 1; width: 0; outline: 0 }
+.connectorSuggest:focus-within, .connectors fieldset input:focus {
+  outline: 0; border-color: var(--accent); box-shadow: 0 0 0 2px var(--tint);
+}
+.connectorSuggest button { background: var(--soft); color: var(--accent); font-size: 13px; padding: 8px 10px }
+.connectors button:disabled { opacity: .53 }
+.connectorGrid, .connectors fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.connectorGrid { margin: 20px 0 }
+.connectorGrid button {
+  text-align: left; justify-content: flex-start; gap: 12px; padding: 13px; white-space: normal;
+  border: 1px solid var(--border); border-radius: 12px;
+}
+.connectorGrid button[aria-pressed=true] {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border)); background: var(--tint);
+}
+.connectorGrid b { font-size: 14px; display: block }
+.connectorGrid small { margin: 2px 0 0 }
+.connectors fieldset { padding: 0; min-width: 0; margin: 0 0 8px; border: 0 }
+.connectors fieldset > label { min-width: 0; font-size: 13px; font-weight: 550; color: var(--ink) }
+.connectors fieldset > :only-child { grid-column: 1 / -1 }
+.connectorFile { min-width: 0; font-size: 13px }
+.connectorFile > div {
+  display: flex; padding: 6px 10px; height: 42px; margin-top: 6px; border-radius: 10px;
+  justify-content: space-between; gap: 8px; align-items: center; background: var(--soft);
+}
+.connectorFile button { color: var(--accent); padding: 5px }
+.connectors fieldset input { display: block; min-width: 0; width: 100%; height: 42px; margin-top: 6px; font-weight: 400 }
+.connectors fieldset input[type=file] { padding: 6px; color: var(--muted); font-size: 13px }
+.connectors input::file-selector-button {
+  cursor: pointer; margin-right: 9px; font: inherit; color: var(--ink);
+  background: var(--soft); border-radius: 6px; padding: 6px 9px; border: 0;
+}
+.connectors dl, .connectorResult {
+  background: var(--soft); border-radius: 12px; padding: 14px 16px; margin: 16px 0;
+}
+.connectors dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px 18px }
+.connectors dd { margin: 0; color: var(--ink); font-weight: 520 }
+.connectors dt { color: var(--muted) }
+.connectors summary { cursor: pointer }
+.connectors pre {
+  font: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 34dvh; overflow-y: auto;
+}
+.connectors dd pre { font-size: 12px; margin: 8px 0 0; font-weight: 400; max-height: 20dvh }
+.connectorRemember { align-items: start; cursor: pointer; padding: 5px 0 }
+.connectorRemember input { margin-top: 2px; accent-color: var(--blue); cursor: pointer }
+.connectors .confirm { flex-wrap: wrap }
+.connectorPrimary { height: 37px; padding: 0 16px; background: var(--blue); color: white; font-size: 13.5px }
+.connectorPrimary:hover:not(:disabled) { background: #204ebe }
+.connectors [role=status], .connectors [role=alert] { margin-top: 12px; color: var(--accent) }
+.connectors [role=alert] { color: var(--danger) }
+.connectorPermissions > b { display: block; margin-top: 19px }
+.connectorPermissions .connectorRow { margin-top: 8px; border-bottom: 1px solid var(--border); padding: 7px 0 }
+.connectorPermissions ol { list-style: none; padding: 0; max-height: 30dvh; overflow: auto }
+.connectorPermissions li { padding: 9px 0; font-size: 13px; border-bottom: 1px solid var(--border) }
+.connectorPermissions li span:first-child { flex: 1 }
+.connectorPermissions time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+@media (max-width: 530px) {
+  .connectorNav { gap: 6px }
+  .connectorNav .segmented button { padding: 5px 8px; font-size: 12px }
+  .connectorGrid { margin: 15px 0; gap: 7px }
+  .connectorGrid button { display: block; padding: 10px }
+  .connectorGrid b { font-size: 13px; margin-top: 4px }
+  .connectorGrid small { font-size: 12px }
+  .connectors fieldset input, .connectorSuggest > input { font-size: 16px }
+  .connectorSuggest button { font-size: 12px; padding-inline: 8px }
+  .connectors fieldset:has(input[type=file], .connectorFile) { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 400px) {
+  .connectorNav > svg { display: none }
+  .connectorNav .segmented { margin-left: 0 }
+  .connectors fieldset { gap: 7px }
+  .connectors fieldset input { padding-inline: 6px }
+  .connectors .confirm { gap: 6px }
+  .connectors .confirm button { font-size: 13px; padding-inline: 10px }
+}

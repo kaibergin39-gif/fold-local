@@ -1,0 +1,272 @@
+"""Loopback HTTP boundary. Chat history belongs to the calling tab."""
+
+import asyncio
+from contextlib import AsyncExitStack, aclosing, asynccontextmanager
+from pathlib import Path
+from urllib.parse import unquote
+
+import anyio
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import PlainTextResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+from pydantic_ai.exceptions import ModelHTTPError
+
+from .agent import Chat, build_agent, complete, packet
+from .documents import MAX_FILE_BYTES, extract_text
+from .images import ImageRequest, installed, render
+from .research import research
+from .research_sources import ResearchRequest
+from .retrieval import ProjectView, follow_up, missing_evidence
+from .runtime import HOST, MODEL, LocalModel
+from . import projects, workflows, connectors, voice
+from .schedules import run_clock
+from .vault import Vault
+
+PORT = 8765
+AUTHORITY = f"{HOST}:{PORT}"
+DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
+VAULT_FILE = Path.home() / "Library" / "Application Support" / "Fold" / "projects.fold"
+
+
+async def start_text():
+    # Each launch gets a fresh port, key and client. Never reuse an old port.
+    model = LocalModel()
+    app.state.model = model
+    try:
+        await app.state.stack.enter_async_context(model.running())
+        app.state.agent = build_agent(model)
+    except Exception:
+        model.state = "error"
+        raise
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    application.state.stack = AsyncExitStack()
+    application.state.slot = asyncio.Lock()
+    application.state.stopping = False
+    application.state.vault = Vault(VAULT_FILE)
+    clock = asyncio.create_task(run_clock(application.state))
+    try:
+        await start_text()
+        yield
+    finally:
+        # Uvicorn may begin lifespan shutdown before cancelled requests finish.
+        application.state.stopping = True
+        clock.cancel()
+        jobs = list(application.state.vault.jobs.values())
+        application.state.vault.lock()
+        await asyncio.gather(clock, *jobs, return_exceptions=True)
+        async with application.state.slot:
+            await application.state.stack.aclose()
+
+
+class DeviceStream(StreamingResponse):
+    async def stream_response(self, send):
+        try:
+            await super().stream_response(send)
+        finally:
+            # A disconnect during send can leave the generator suspended at
+            # yield, holding the device slot until garbage collection.
+            with anyio.CancelScope(shield=True):
+                await self.body_iterator.aclose()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    headers = request.headers
+    if headers.get("host") != AUTHORITY or headers.get("origin") not in (None, f"http://{AUTHORITY}"):
+        return PlainTextResponse("Use the local Fold address.", 403)
+    if request.method == "POST" and headers.get("x-fold") != "1":
+        return PlainTextResponse("Open Fold to make this request.", 403)
+    response = await call_next(request)
+    response.headers.update({
+        "Content-Security-Policy": (
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+            "img-src 'self' blob:; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        ),
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-DNS-Prefetch-Control": "off",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
+    })
+    return response
+
+
+async def read_body(request: Request, limit: int) -> bytes:
+    buf = bytearray()
+    async for chunk in request.stream():
+        if len(buf) + len(chunk) > limit:
+            raise HTTPException(413, "That input is too large. Try a shorter document or chat.")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+@app.get("/api/status")
+async def status():
+    return {"app": "fold", "model": MODEL, "state": app.state.model.state}
+
+
+@app.get("/api/image/status")
+async def image_status():
+    return {"installed": await asyncio.to_thread(installed)}
+
+
+async def generate_image(job: ImageRequest):
+    # An image run holds the same device lock as a text run. Checkpoint the
+    # actual user-visible events, never the prompt or the model's reasoning.
+    try:
+        async with app.state.slot:
+            if app.state.stopping:
+                return
+            yield packet(progress={"label": "Pausing Neutrino-2", "detail": "Freeing memory for FLUX.3"})
+            try:
+                with anyio.CancelScope(shield=True):
+                    app.state.model.state = "rendering"
+                    await app.state.stack.aclose()
+                yield packet(progress={"label": "Starting FLUX.3 Klein"})
+                async with aclosing(render(job)) as events:
+                    async for event in events:
+                        if "error" in event:
+                            yield packet(**event)
+                            return
+                        yield packet(**event)
+            finally:
+                # This also runs when the user stops the render or closes a tab.
+                if not app.state.stopping:
+                    with anyio.CancelScope(shield=True):
+                        await start_text()
+        yield packet(done=True)
+    except Exception as exc:
+        print(f"Image generation failed ({type(exc).__name__})", flush=True)
+        yield packet(error="The image worker stopped. Close memory-heavy apps and try a smaller image.")
+
+
+@app.post("/api/image")
+async def create_image(request: Request):
+    try:
+        job = ImageRequest.model_validate_json(await read_body(request, 7 * 1024 * 1024))
+    except ValidationError:
+        raise HTTPException(422, "Check the image description, dimensions, reference and seed.") from None
+    if not await asyncio.to_thread(installed):
+        raise HTTPException(503, "Run Install Images.command to install the FLUX.3 weights on this Mac.")
+    if app.state.slot.locked() or app.state.model.state != "ready":
+        raise HTTPException(409, "Wait for the current model operation to finish and try again.")
+    return DeviceStream(generate_image(job), media_type="application/x-ndjson")
+
+
+@app.post("/api/read")
+async def read_document(request: Request):
+    # Raw bytes keep multipart parsers from spooling private documents to disk.
+    name = unquote(request.headers.get("x-filename", ""))
+    if not name or len(name) > 255:
+        raise HTTPException(400, "Choose a file with a shorter name.")
+    data = await read_body(request, MAX_FILE_BYTES)
+    try:
+        text = await asyncio.to_thread(extract_text, name, data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return {"name": name, "text": text}
+
+
+@app.post("/api/research")
+async def start_research(request: Request):
+    try:
+        job = ResearchRequest.model_validate_json(await read_body(request, 8192))
+    except ValidationError:
+        raise HTTPException(422, "Enter a public topic and approve the search and page limits.") from None
+    if app.state.model.state != "ready":
+        raise HTTPException(503, "Wait for Neutrino-2 to be ready and approve the run again.")
+    if app.state.slot.locked():
+        raise HTTPException(409, "Wait for the current model operation to finish.")
+
+    async def generate():
+        try:
+            async with app.state.slot:
+                if app.state.model.state != "ready":
+                    yield packet(error="The model is restarting. Review the budget and try again.")
+                    return
+                async with aclosing(research(app.state.agent, job)) as events:
+                    async for part in events:
+                        yield part
+        except Exception as exc:
+            print(f"Research stopped ({type(exc).__name__})", flush=True)
+            yield packet(error="Research stopped before the report was ready. Review the sources or try again.")
+
+    return DeviceStream(generate(), media_type="application/x-ndjson")
+
+
+@app.post("/api/chat")
+async def chat(request: Request):
+    try:
+        data = Chat.model_validate_json(await read_body(request, 512 * 1024))
+    except ValidationError as exc:
+        if any(e["loc"][:1] == ("web",) for e in exc.errors(include_input=False)):
+            raise HTTPException(422, "Use a public HTTPS link or a search up to 300 characters.") from None
+        # Keep Pydantic from reflecting document text in validation errors.
+        raise HTTPException(422, "Check your message or start a shorter chat. The limit is 64,000 characters.") from None
+    view = None
+    if data.project:
+        view = ProjectView(app.state.vault, data.project.id, request.headers.get("x-fold-session", ""))
+    if app.state.model.state != "ready":
+        raise HTTPException(503, "Neutrino-2 is unavailable. Check the model status and retry.")
+
+    async def generate():
+        try:
+            queued = app.state.slot.locked()
+            if queued:
+                yield packet(progress={"label": "Waiting for another task on this Mac",
+                                       "detail": "Fold will start automatically when the model is free."})
+            async with app.state.slot:
+                if app.state.model.state != "ready":
+                    yield packet(error="Neutrino-2 is restarting. Retry when the green dot appears.")
+                    return
+                if queued:
+                    yield packet(progress={"label": "Working locally"})
+                options = {}
+                if view:
+                    view.check()
+                    yield packet(progress={"label": "Searching this project", "detail": "On this Mac"})
+                    hits = await view.search(follow_up(data.messages), memory=data.project.memory,
+                                             overview=True, chat=True)
+                    context = hits.context(view.project)
+                    yield packet(projectContext=context)
+                    view.check()
+                    if not hits.passages and (message := missing_evidence(data.messages, data.project.memory)):
+                        yield packet(text=message)
+                        view.check()
+                        yield packet(done=True)
+                        return
+                    method = "Meaning and keywords" if hits.semantic else "Keywords only"
+                    yield packet(progress={"label": "Writing a reply", "detail": method})
+                    view.check()
+                    options["context"] = context
+                async with aclosing(complete(app.state.agent, data, **options)) as events:
+                    async for part in events:
+                        if view:
+                            view.check()
+                        yield part
+        except HTTPException as exc:
+            yield packet(error=exc.detail, locked=exc.status_code == 401)
+        except ModelHTTPError as exc:
+            if exc.status_code in (400, 413):
+                yield packet(error="The model couldn't fit this chat. Start a new chat or shorten the attachment.")
+            else:
+                yield packet(error="Neutrino-2 could not finish this reply. Please retry.")
+        except Exception as exc:
+            # No exception bodies or conversation content in logs.
+            print(f"Generation failed ({type(exc).__name__})", flush=True)
+            yield packet(error="The local model stopped responding. Retry or restart Fold.")
+
+    return DeviceStream(generate(), media_type="application/x-ndjson")
+
+
+for group in (projects, workflows, connectors, voice):
+    app.include_router(group.router)
+app.mount("/", StaticFiles(directory=DIST, html=True, check_dir=False), name="browser")

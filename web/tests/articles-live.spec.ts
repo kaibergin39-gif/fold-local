@@ -1,0 +1,55 @@
+import { expect, test } from '@playwright/test'
+
+test('Wikipedia review, cited answer and an offline follow-up on the real local model', async ({page}) => {
+  test.skip(process.env.FOLD_TEST_ARTICLES !== '1', 'Uses one real public Wikipedia read and the local model')
+  test.setTimeout(520_000)
+  const article = 'https://en.wikipedia.org/wiki/Apollo_11'
+  const question = 'Summarize ' + article
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  const local = page.getByLabel('Message Fold')
+  const requests: {web?:{value:string}; page_context?:{text:string}}[] = []
+  const remote: string[] = []
+  page.on('request', req => {
+    if (!req.url().startsWith('http://127.0.0.1:8765/')) remote.push(req.url())
+    if (req.url().endsWith('/api/chat')) requests.push(req.postDataJSON())
+  })
+  await page.goto('/')
+  await expect(page.locator('i.ready')).toBeVisible({timeout:30000})
+  await local.fill(question)
+  await local.press('Enter')
+  await button('Review web request').click()
+  expect(requests[0].web).toBeUndefined()
+  await expect(page.getByLabel('Web search or HTTPS link')).toHaveValue(article)
+  await expect(local).toHaveValue(question)
+  await button('Send message').click()
+  await expect(page.locator('.sourcePreview')).toBeVisible({timeout:25000})
+  await expect(page.locator('.sourcePreview')).not.toContainText('Afrikaans')
+  await page.screenshot({path:'../.tools/reading-apollo.png'})
+  const finish = async () => {
+    await expect(button('Stop')).toHaveCount(0,{timeout:240000})
+    await expect(page.locator('.error')).toHaveCount(0)
+  }
+  await finish()
+  await expect(button('Save reply')).toHaveCount(2)
+  const answer = page.locator('.markdown').last()
+  await expect(answer.locator('.cite').first()).toHaveAttribute('href',article)
+  await page.screenshot({path:'../.tools/apollo-summary.png'})
+  console.log(await answer.innerText())
+  await expect(answer).toContainText('1969')
+  await expect(answer).toContainText('Armstrong')
+  await expect(answer).toContainText('Aldrin')
+  await expect(answer).toContainText('Collins')
+  await button('Ask this page').click()
+  await local.fill('Who said “Contact light!” and what happened immediately afterward? Answer in two sentences.')
+  await local.press('Enter')
+  await expect(button('Stop')).toBeVisible()
+  await finish()
+  await expect(button('Save reply')).toHaveCount(3)
+  await expect(answer.locator('.cite').first()).toHaveAttribute('href',article)
+  await page.screenshot({path:'../.tools/apollo-follow-up.png'})
+  console.log(await answer.innerText())
+  await expect(answer).toContainText('Aldrin')
+  expect(requests.filter(r=>r.web)).toHaveLength(1)
+  expect(requests[2].page_context?.text).toContain('Contact light!')
+  expect(remote).toEqual([])
+})

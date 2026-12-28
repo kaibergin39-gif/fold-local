@@ -1,0 +1,97 @@
+.actionItems {
+  container-type: inline-size;
+  line-height: 1.5;
+}
+.itemHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+.itemHead h3 { font-size: 17px; font-weight: 600; letter-spacing: -.025em }
+.itemHead span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+.itemHead .outline { margin-left: auto; height: 33px; padding: 0 11px; gap: 6px; font-size: 13px }
+.actionItems button:disabled { opacity: .5 }
+
+.itemList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.itemList li { display: grid; grid-template-columns: 35px minmax(0, 1fr); padding: 14px 16px 12px 9px }
+.itemList li + li { border-top: 1px solid var(--border) }
+.itemCheck { display: grid; place-items: center; cursor: pointer; height: 35px; margin-top: -6px }
+.itemCheck input { cursor: pointer; accent-color: var(--blue); width: 17px; height: 17px; margin: 0 }
+.itemBody { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px; overflow-wrap: anywhere }
+.itemTitle { display: flex; align-items: start; gap: 12px; width: 100%; font-size: 15px; font-weight: 510 }
+.itemTitle span { white-space: pre-wrap }
+.itemTitle .icon { margin: -5px -7px -5px auto }
+.itemDone { color: var(--muted); text-decoration: line-through }
+.itemMeta, .itemMeta span, .itemSource {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.itemMeta { flex-wrap: wrap; gap: 3px 16px; min-height: 26px }
+.itemMeta svg { flex: none }
+.itemSource { height: 26px; padding-inline: 5px; margin-inline: -5px; color: var(--accent); border-radius: 6px }
+.itemSource[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+.itemBody blockquote {
+  width: 100%;
+  margin: 6px 0 3px;
+  padding: 2px 0 2px 13px;
+  border-left: 2px solid var(--outline);
+  font-size: 13.5px;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+.itemBody blockquote b { display: block; font-size: 12px; font-weight: 540; margin-bottom: 4px; color: var(--muted) }
+
+.itemEditor {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-bottom: 5px;
+}
+.itemEditor label { font-size: 13px; font-weight: 490; color: var(--muted) }
+.itemEditor label:first-child, .itemEditor div { grid-column: 1 / -1 }
+.itemEditor :is(textarea, input) {
+  display: block;
+  width: 100%;
+  min-height: 37px;
+  margin-top: 5px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--outline);
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 420;
+  color: var(--ink);
+}
+.itemEditor :is(textarea, input):focus { border-color: var(--accent); outline: 2px solid var(--tint) }
+.itemEditor div { display: flex; gap: 6px; justify-content: flex-end }
+.itemEditor button { padding: 7px 14px; font-size: 13px }
+.itemEditor .removeItem { color: var(--danger); padding-inline: 5px; margin-right: auto }
+.itemHead .undoItem { color: var(--accent); font-size: 13px; padding: 5px }
+.itemEditor button[type=submit] { background: var(--blue); color: white }
+.itemEditor button[type=submit]:hover:not(:disabled) { background: #204ebe }
+
+@container (max-width: 360px) {
+  .itemHead { display: grid; grid-template-columns: 1fr auto; gap: 0 8px }
+  .itemHead .outline { grid-area: 1 / 2 / 3; padding-inline: 9px }
+  .itemList li { padding-inline: 4px 12px }
+  .itemEditor { grid-template-columns: minmax(0, 1fr) }
+  .itemEditor button { padding-inline: 7px }
+  .itemEditor div { flex-wrap: wrap }
+}
+@media (max-width: 760px) {
+  .itemEditor :is(textarea, input) { font-size: 16px }
+  .itemSource { height: 32px }
+}

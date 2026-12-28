@@ -1,0 +1,217 @@
+import { expect, test, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+const origin = 'http://127.0.0.1:8765'
+const topic = 'City transport planning'
+const file = {name: 'Private notes.txt', text: 'Confidential office figures'}
+const report = '## Findings\n\nTransit investment [1, 2]. [Unknown](https://other.example.org/) ' +
+  '![Tracking pixel](https://other.example.org/pixel) [9].'
+const sources = [
+  {title:'Transit plan', url:'https://example.org/plan', excerpt:'Long-term planning.', read:true},
+  {title:'Travel survey', url:'https://example.com/survey', excerpt:'A public survey.', read:false},
+]
+
+type Job = {topic:string; searches:number; pages:number; approved:boolean}
+
+function stream(events: unknown[]) {
+  return {contentType:'application/x-ndjson', body:events.map(event => JSON.stringify(event) + '\n').join('')}
+}
+
+async function setup(page: Page, firstRun?: Promise<void>) {
+  const unexpected: string[] = []
+  const calls: string[] = []
+  const jobs: Job[] = []
+  const chats: Record<string, unknown>[] = []
+  page.on('pageerror', error => unexpected.push(error.message))
+  // Only serve the built app from loopback. Intercept every API and deny all other traffic.
+  await page.context().route('**/*', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin === origin) {
+      if (request.method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue()
+      if (url.pathname === '/api/status')
+        return route.fulfill({json:{app:'fold', model:'neutrino-2', state:'ready'}})
+      calls.push(url.pathname)
+      if (url.pathname === '/api/read') return route.fulfill({json:file})
+      if (url.pathname === '/api/chat') {
+        chats.push(request.postDataJSON())
+        return route.fulfill(stream([{text:'Local answer'}, {done:true}]))
+      }
+      if (url.pathname === '/api/research') {
+        if (request.method() !== 'POST' || request.headers()['x-fold'] !== '1' || url.search)
+          unexpected.push(request.url())
+        const job: Job = request.postDataJSON()
+        jobs.push(job)
+        if (jobs.length === 1 && firstRun) await firstRun
+        const usage = {searches:1, pages:job.pages ? 1 : 0}
+        return route.fulfill(stream([
+          {progress:{label:'Planning searches', detail:'Working locally from your topic'}},
+          {progress:{label:'Search 1 of ' + job.searches, detail:'city transport plans'}, usage:{searches:1, pages:0}},
+          {sources:job.pages ? sources : sources.map(s => ({...s, read:false}))},
+          {progress:{label:'Comparing sources', detail:'Two results'}, usage},
+          {text:report}, {done:true},
+        ]))
+      }
+    }
+    unexpected.push(request.url())
+    return route.abort()
+  })
+  await page.goto('/')
+  await expect(page.locator('i.ready')).toBeVisible()
+  const button = (name:string) => page.getByRole('button', {name, exact:true})
+  const dialog = page.getByRole('dialog', {name:'Research'})
+  return {
+    button, dialog, calls, jobs, chats, unexpected,
+    field:dialog.getByRole('textbox', {name:'Research topic'}),
+    approve:button('Approve & start'),
+    local:page.getByLabel('Message Fold'),
+  }
+}
+
+test('budget editing, cancel, close and Escape never start a lookup', async ({page}) => {
+  const {button, dialog, local, field, approve, calls, unexpected} = await setup(page)
+  await local.fill('A private draft')
+  await button('Research topic').click()
+  await expect(field).toHaveValue('A private draft')
+  for (const invalid of ['ab', 'https://example.org/', 'x'.repeat(401)]) {
+    await field.fill(invalid)
+    await expect(approve).toBeDisabled()
+  }
+  await field.fill(topic)
+  await button('Deep').click()
+  await expect(button('Increase searches')).toBeDisabled()
+  await expect(button('Increase page reads')).toBeDisabled()
+  await button('Quick').click()
+  await expect(button('Decrease searches')).toBeDisabled()
+  await button('Decrease page reads').click({clickCount:2})
+  await expect(button('Decrease page reads')).toBeDisabled()
+  await expect(dialog).toContainText('using search excerpts only')
+  await expect(approve).toBeEnabled()
+  await button('Cancel').click()
+  await expect(dialog).toHaveCount(0)
+  await button('Research').click()
+  await expect(field).toHaveValue('')
+  await field.fill(topic)
+  await field.press('Enter')
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await button('Research').click()
+  await button('Close dialog').click()
+  await expect(local).toHaveValue('A private draft')
+  expect(calls).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
+test('one approved topic produces a cited report, preserves the private draft and returns to local chat', async ({page}) => {
+  const {button, field, local, approve, calls, chats, jobs, unexpected} = await setup(page)
+  await local.fill('Private history')
+  await local.press('Enter')
+  await expect(button('Save reply')).toBeVisible()
+  await local.fill('Unsent private draft')
+  await page.locator('input[type=file]').setInputFiles({
+    name:file.name, mimeType:'text/plain', buffer:Buffer.from(file.text),
+  })
+  await expect(page.locator('.composer .file')).toContainText(file.name)
+  await button('Research').click()
+  await expect(field).toHaveValue('')
+  await field.fill('  City  transport\nplanning  ')
+  await button('Increase searches').click()
+  await button('Decrease page reads').click()
+  expect(calls).toEqual(['/api/chat', '/api/read'])
+  await approve.click()
+  await expect(button('Download report')).toBeVisible()
+  expect(jobs).toEqual([{topic, searches:3, pages:3, approved:true}])
+  await expect(local).toHaveValue('Unsent private draft')
+  await expect(page.locator('.composer .file')).toContainText(file.name)
+  await expect(page.getByText('Research report', {exact:true})).toBeVisible()
+  await expect(page.getByLabel('Budget used')).toHaveText('1 / 3 searches · 1 / 3 page reads')
+  await page.locator('.activity summary').click()
+  await expect(page.locator('.activity li')).toHaveCount(3)
+  await expect(page.locator('.activity')).toContainText('city transport plans')
+  await expect(page.getByRole('heading', {name:'Findings'})).toBeVisible()
+  await expect(page.locator('.markdown img')).toHaveCount(0)
+  await expect(page.locator('.markdown a')).toHaveCount(2)
+  await page.locator('.sources summary').click()
+  for (const [index, source] of sources.entries()) {
+    const citation = page.locator('.markdown a').nth(index)
+    await expect(citation).toHaveAttribute('href', source.url)
+    await expect(citation).toHaveAttribute('rel', /noreferrer/)
+    const row = page.locator('.sources li').nth(index)
+    await expect(row.locator('a')).toHaveAttribute('href', source.url)
+    await expect(row).toContainText(source.read ? 'Page read' : 'Search excerpt')
+  }
+  await expect(button('Read in Fold')).toHaveCount(1)
+  const downloading = page.waitForEvent('download')
+  await button('Download report').click()
+  const download = await downloading
+  expect(download.suggestedFilename()).toBe('Fold research.md')
+  const markdown = await readFile(await download.path(), 'utf8')
+  expect(markdown).toContain(topic)
+  expect(markdown).toContain('1 of 3 searches · 1 of 3 page reads')
+  expect(markdown).toContain('## Findings')
+  expect(markdown).toContain('1. <' + sources[0].url + '> · Page read')
+  expect(markdown).toContain('2. <' + sources[1].url + '> · Search excerpt')
+  expect(markdown).not.toMatch(/private|confidential/i)
+  await expect(button('On device')).toBeVisible()
+  await expect(button('Web')).toHaveAttribute('aria-pressed','false')
+  await button('Remove attachment').click()
+  await local.fill('Summarize locally')
+  await local.press('Enter')
+  await expect(page.locator('.markdown').last()).toHaveText('Local answer')
+  expect(chats[1]).toMatchObject({mode:'chat'})
+  expect(chats[1]).not.toHaveProperty('web')
+  expect(chats[1]).not.toHaveProperty('research')
+  await page.reload()
+  await expect(local).toHaveValue('')
+  await expect(page.locator('.researchStatus, .sources, .activity')).toHaveCount(0)
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
+  expect(calls).toEqual(['/api/chat', '/api/read', '/api/research', '/api/chat'])
+  expect(unexpected).toEqual([])
+})
+
+test('stop aborts the active request and review requires fresh approval', async ({page}) => {
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  const {button, field, approve, jobs, unexpected} = await setup(page, pending)
+  await button('Research topic').click()
+  await field.fill(topic)
+  await button('Quick').click()
+  await approve.click()
+  await expect.poll(() => jobs.length).toBe(1)
+  await expect(button('Researching')).toBeVisible()
+  const failed = page.waitForEvent('requestfailed', {predicate:r => r.url().endsWith('/api/research'), timeout:5000})
+  await button('Stop').click()
+  release()
+  expect((await failed).failure()?.errorText).toContain('ABORTED')
+  await expect(page.getByText('Research incomplete')).toBeVisible()
+  await expect(page.getByText(/Research stopped/)).toBeVisible()
+  await expect(button('Retry')).toHaveCount(0)
+  await button('Review budget').click()
+  await expect(field).toHaveValue(topic)
+  await expect(button('Quick')).toHaveAttribute('aria-pressed','true')
+  await button('Decrease page reads').click({clickCount:2})
+  expect(jobs).toEqual([{topic, searches:1, pages:2, approved:true}])
+  await approve.click()
+  await expect(button('Download report')).toBeVisible()
+  expect(jobs[1]).toEqual({topic, searches:1, pages:0, approved:true})
+  await expect(page.getByLabel('Budget used').last()).toContainText('Snippets only')
+  expect(unexpected).toEqual([])
+})
+
+test('narrow screens keep the approval and report controls reachable', async ({page}) => {
+  await page.setViewportSize({width:375, height:720})
+  const {button, field, approve, dialog, jobs, unexpected} = await setup(page)
+  await expect(button('Research topic')).toBeInViewport({ratio:1})
+  await button('Research topic').click()
+  await field.fill(topic)
+  await expect(approve).toBeInViewport({ratio:1})
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(jobs).toEqual([])
+  await approve.click()
+  await expect(button('Download report')).toBeInViewport({ratio:1})
+  await expect(button('Review budget')).toBeInViewport({ratio:1})
+  expect(await page.locator('.conversation').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  expect(unexpected).toEqual([])
+})
