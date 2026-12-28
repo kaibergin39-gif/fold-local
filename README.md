@@ -1,10 +1,40 @@
 # Fold
 
-Fold is an AI assistant that runs on your Mac. Use it in your browser to draft emails, summarize documents and answer questions about your projects.
+Fold is a private AI assistant for Apple silicon Macs. It runs in your browser and uses local models to draft emails, answer questions about your files, transcribe meetings and create images. After setup, all of these work offline.
+
+[Install Fold](#install) · [Models](#models-and-framework) · [Try it](#try-it) · [Privacy](#privacy)
+
+<img src="docs/previews/project-chat.png" alt="Fold answering a question with citations from a project file and a saved memory" width="720">
+
+## What you can do
+
+| Feature | How it works |
+| --- | --- |
+| Chat and writing | Draft, rewrite, translate or summarize. Choose **Brief**, **Balanced** or **Detailed**, or turn on **Think** for more reasoning time. |
+| Documents and tools | Attach TXT, Markdown, CSV, DOCX or text-based PDF files. Search passages, count words and run calculations. |
+| [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export it as CSV. |
+| [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Open citations to see the original text. |
+| [Web and research](docs/previews/research-report.png) | Search the web or read a public page. For a cited report, approve a search and page budget, then let Fold compare sources. |
+| [Workflows](docs/workflows.md) | Run specialist agents to draft a meeting follow-up, write a brief or edit a document. Inspect progress, source checks and built-in quality tests. |
+| [MCP connectors](docs/connectors.md) | Approve read-only tools to shift deadlines, count weekdays, find text and profile CSV files. Revoke permissions at any time. |
+| [Schedules](docs/projects.md#schedule-an-offline-task) | Run reminders, project questions or workflows once, daily or weekly while your Mac is awake, Fold is running and the vault is unlocked. |
+| [Voice](docs/voice.md) | Dictate a message or transcribe a recording with timestamps. Turn selected passages into meeting notes. |
+| [Images](docs/previews/rendered.png) | Generate images from a prompt or edit a reference image. Chat pauses during rendering to free memory. |
+
+## Models and framework
+
+Fold uses **Pydantic AI** for agents, function calls and structured outputs. A local FastAPI server connects the React interface to the models.
+
+| Model | Role | Download |
+| --- | --- | --- |
+| [Fermion Neutrino-2](https://www.fermionresearch.com/docs/quickstart/) | Chat, tool calling, research and workflows with a 32K context window | ~5 GB |
+| [BGE Small English v1.5](https://huggingface.co/Xenova/bge-small-en-v1.5) | 384-dimensional embeddings via quantized ONNX, paired with SQLite keyword search | ~35 MB |
+| [Whisper Small Q5_1](https://huggingface.co/ggerganov/whisper.cpp) and [Silero VAD](https://huggingface.co/ggml-org/whisper-vad) | Transcription and speech detection | ~200 MB, optional |
+| [FLUX.3 Image Klein 6-bit](https://huggingface.co/VisualInference/FLUX-3-Image-Klein-MLX-6bit) | Image generation and editing via [flux3-mlx](https://github.com/felix-ab/flux3-mlx) | ~9 GB, optional |
 
 ## Install
 
-You’ll need an Apple silicon Mac running macOS 26, Git, Python 3 with pip, and Node.js 24 with npm. Setup requires internet access and downloads about 5 GB of models.
+You’ll need an Apple silicon Mac running macOS 26, Git, Python 3 with pip, and Node.js 24 with npm. Fold was tested on a 16 GB M4. Setup needs internet access to download dependencies and models.
 
 Run these commands in Terminal.
 
@@ -17,19 +47,18 @@ cd fold-local
 
 Fold opens at [127.0.0.1:8765](http://127.0.0.1:8765/). Keep Terminal open and wait for the green dot.
 
-## Use Fold
-
-- Type a message and press **Return**, or choose **Attach** to ask about a document.
-- Choose **Project** to create an encrypted vault, add files or personal memories, then select **Use project in chat**.
-- Chat works offline. **Web** and **Research** send queries to public services when you approve a lookup or research run.
-
-**Save important chats to a project before refreshing or closing the tab.** Unsaved chats disappear.
+For voice or images, double-click **Install Voice.command** or **Install Images.command** in the project folder. The image installer asks you to review the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) before downloading.
 
 Double-click **Stop Fold.command** to shut down Fold. Next time, double-click **Start Fold.command**.
 
-## Optional extras
+## Try it
 
-- **Install Voice.command** adds offline transcription (200 MB).
-- **Install Images.command** adds FLUX image generation (9 GB). Review the license when prompted.
+1. Choose **Attach** and select the included [Office move.txt](docs/Office%20move.txt). Choose **Action items** and press **Return**.
+2. Check the source quotes, then ask “Draft a two-sentence reminder for Jacob about Friday.”
+3. To reuse files and preferences across chats, choose **Project**, create an encrypted vault and add a file or memory. Select **Use project in chat**. You can switch **Personal memory** off independently.
 
-[Projects and memory](docs/projects.md) · [Voice](docs/voice.md) · [Workflows](docs/workflows.md) · [Connectors](docs/connectors.md)
+## Privacy
+
+**Save important chats to a project before refreshing or closing the tab.** Unsaved chats disappear. Keep your vault passphrase safe. Fold has no password recovery.
+
+Model inference stays on your Mac. When you approve **Web** or **Research**, Fold sends queries to Mwmbl or requests pages from public websites. Keep private details out of the web field and research topic. Fold excludes project context from these requests.
