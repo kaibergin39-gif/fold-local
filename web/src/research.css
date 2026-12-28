@@ -35,6 +35,40 @@ dialog:has(.researchApproval) { width: min(515px, calc(100% - 28px)); max-height
 .researchStatus span { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums }
 .sources .site b { font-weight: 520; color: var(--text) }
 .response:has(.researchStatus) { scroll-margin-block: 16px }
+.researchDetail { margin: -5px 0 10px 24px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere }
+.activity:has(details[open]) + .researchDetail { display: none }
+.researchGuide {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 15px; padding-bottom: 9px; border-bottom: 1px solid var(--border);
+  font-size: 13px; color: var(--accent);
+}
+.researchGuide button { white-space: normal; text-align: left; min-height: 28px; gap: 6px; padding: 2px 6px; margin-left: -6px }
+.researchGuide select {
+  color: var(--text); font: inherit; flex: none; margin-left: auto; width: 92px; padding: 4px 5px;
+  cursor: pointer; border: 1px solid var(--border); background-color: var(--bg); border-radius: 8px;
+}
+.researchStatus ~ .markdown :is(h2,h3), .researchStatus ~ .sources summary { scroll-margin-block: 14px }
+.researchStatus ~ .markdown :is(h2,h3):focus-visible { outline: 0; color: var(--accent) }
+.researchStatus ~ .markdown :is(h2,h3):not(:first-child) { margin-top: 1.4em }
+.researchStatus ~ .markdown li + li { margin-top: .65em }
+.researchStatus ~ .markdown table { width: 100%; line-height: 1.5 }
+.researchStatus ~ .markdown :is(th,td) { min-width: 90px; vertical-align: top }
+.researchStatus ~ .markdown .cite { padding: 2px 5px; cursor: pointer }
+.citationPreview { width: min(585px, calc(100% - 28px)); overflow-wrap: anywhere; overscroll-behavior: contain }
+.citationPreview .dialogHead { margin-bottom: 12px }
+.citationPreview b { display: block; font-size: 15px; line-height: 1.45 }
+.citationPreview a {
+  display: inline-flex; gap: 4px; align-items: center; color: var(--accent);
+  font-size: 13px; padding-block: 4px; text-decoration: none;
+}
+.citationPreview a:hover { text-decoration: underline }
+.citationPreview .passages summary { cursor: pointer; color: var(--accent); font-size: 13px }
+.citationPreview .passages p { font-size: 14px; white-space: pre-line; max-height: 28dvh; overflow-y: auto }
+.citationPreview .citedClaim { font-size: 13px; margin: 8px 0 12px; padding-left: 12px; border-left: 2px solid var(--outline) }
+.citationPreview .citedPassage {
+  white-space: pre-line; font-size: 14px; color: var(--text); background: var(--soft);
+  padding: 12px 15px; border-radius: 10px; max-height: 40dvh; overflow-y: auto;
+}
 .researchStatus ~ .actions { flex-wrap: wrap }
 .actions .reportExport { height: 32px; font-size: 13px; color: var(--accent); padding-inline: 10px; gap: 5px }
 @media (max-width: 555px) {
@@ -46,6 +80,7 @@ dialog:has(.researchApproval) { width: min(515px, calc(100% - 28px)); max-height
   .limitHead { justify-content: space-between }
 }
 @media (max-width: 460px) {
+  .researchGuide button svg { display: none }
   .chatTools.toolRow .tool svg { display: none }
   .chatTools.toolRow .tool { padding-inline: 5px }
   .chatTools.toolRow .send { width: 32px; height: 32px }

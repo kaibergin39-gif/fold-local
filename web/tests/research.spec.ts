@@ -110,6 +110,12 @@ test('budget editing, cancel, close and Escape never start a lookup', async ({pa
 })
 
 test('one approved topic produces a cited report, preserves the private draft and returns to local chat', async ({page}) => {
+  await page.addInitScript(()=>{
+    let copied = ''
+    Object.defineProperty(navigator,'clipboard',{value:{
+      writeText:async (text:string)=>{copied=text},readText:async ()=>copied,
+    }})
+  })
   const {button, field, local, approve, calls, chats, jobs, unexpected} = await setup(page)
   await local.fill('Private history')
   await local.press('Enter')
@@ -138,6 +144,7 @@ test('one approved topic produces a cited report, preserves the private draft an
   await expect(page.getByRole('heading', {name:'Findings'})).toBeVisible()
   await expect(page.locator('.markdown img')).toHaveCount(0)
   await expect(page.locator('.markdown a')).toHaveCount(2)
+  await expect(button('Cites 1 page and 1 search excerpt')).toBeVisible()
   await page.locator('.sources summary').click()
   for (const [index, source] of sources.entries()) {
     const citation = page.locator('.markdown a').nth(index)
@@ -156,9 +163,17 @@ test('one approved topic produces a cited report, preserves the private draft an
   expect(markdown).toContain(topic)
   expect(markdown).toContain('1 of 3 searches · 1 of 3 page reads')
   expect(markdown).toContain('## Findings')
+  expect(markdown).toContain('Transit investment [1] [2].')
+  expect(markdown).toContain('Cites 1 page and 1 search excerpt')
+  expect(markdown).toContain('[1]: <' + sources[0].url + '>')
+  expect(markdown).toContain('[2]: <' + sources[1].url + '>')
+  expect(markdown).not.toContain('other.example.org')
+  expect(markdown).not.toContain('[9]:')
   expect(markdown).toContain('1. <' + sources[0].url + '> · Page read')
   expect(markdown).toContain('2. <' + sources[1].url + '> · Search excerpt')
   expect(markdown).not.toMatch(/private|confidential/i)
+  await button('Copy reply').last().click()
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(markdown)
   await expect(button('On device')).toBeVisible()
   await expect(button('Web')).toHaveAttribute('aria-pressed','false')
   await button('Remove attachment').click()
@@ -237,4 +252,106 @@ test('a long report opens at the budget and remains there after the composer res
   await expect(page.locator('.researchStatus')).toBeInViewport()
   await page.setViewportSize({width:750,height:640})
   await expect(page.locator('.researchStatus')).toBeInViewport()
+})
+
+test('a report can be navigated and citations checked locally without leaving the claim',async ({page})=>{
+  await page.setViewportSize({width:375,height:720})
+  const {button,field,approve,unexpected,calls}=await setup(page)
+  const long = Array.from({length:12},()=>'- Long-term planning has a dedicated budget. [1]').join('\n')
+  const content = '### Key findings\n\n'+long+'\n\n### How the sources compare\n\n'+
+    '| Evidence | Scope |\n| --- | --- |\n| Local transit | Public survey [2] |\n\n'+
+    '### What remains uncertain\n\n'+long
+  await page.route('**/api/research',route=>route.fulfill(stream([
+    {progress:{label:'Writing report'},usage:{searches:2,pages:3}},
+    {sources:[{...sources[0],writerExcerpt:'Long-term planning.',excerpt:'Long-term planning. '.repeat(130)},
+      sources[1],{...sources[1],url:'https://example.net/unused'}]},
+    {text:content},{done:true},
+  ])))
+  await button('Research topic').click()
+  await field.fill(topic)
+  await approve.click()
+  await expect(button('Cites 1 page and 1 search excerpt')).toBeVisible()
+  await page.getByLabel('Jump to report section').selectOption({label:'How the sources compare'})
+  await expect(page.getByRole('heading',{name:'How the sources compare'})).toBeFocused()
+  const citation = page.locator('td .cite')
+  await expect(citation).toBeInViewport()
+  await citation.focus()
+  await page.keyboard.press('Enter')
+  const preview=page.getByRole('dialog',{name:'Source 2'})
+  await expect(preview).toContainText('Public survey [2]')
+  await expect(preview).toContainText('only saw a search excerpt')
+  await expect(preview).toContainText('A public survey.')
+  await expect(preview.getByRole('link')).toHaveAttribute('href',sources[1].url)
+  await expect(preview.getByRole('link')).toHaveAttribute('rel',/noreferrer/)
+  await page.keyboard.press('Escape')
+  await expect(citation).toBeFocused()
+  await expect(citation).toBeInViewport()
+  await page.locator('.markdown .cite').first().click()
+  const pagePreview=page.getByRole('dialog',{name:'Source 1'})
+  await expect(pagePreview).toContainText('Page excerpt')
+  await expect(pagePreview.getByLabel('Selected text')).toHaveText('Long-term planning.')
+  await pagePreview.getByText('Show more context').click()
+  await expect(pagePreview.locator('details p')).toBeVisible()
+  await expect(button('Close preview')).toBeInViewport()
+  expect(await pagePreview.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true)
+  await button('Close preview').click()
+  await button('Cites 1 page and 1 search excerpt').click()
+  await expect(page.locator('.sources > summary')).toBeFocused()
+  await expect(page.locator('.sources li').first()).toBeInViewport()
+  expect(await page.locator('.conversation').evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(calls).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
+test('evidence notes remain labeled even after a coverage warning',async ({page})=>{
+  const {button,field,approve}=await setup(page)
+  await page.route('**/api/research',route=>route.fulfill(stream([
+    {sources},{text:'### Unresolved comparison\n\nNo data for rail.\n\n## Evidence digest\n\nBus survey [2].'},{done:true},
+  ])))
+  await button('Research topic').click()
+  await field.fill(topic)
+  await approve.click()
+  await expect(page.locator('.researchStatus')).toContainText('Research notes')
+  await expect(button('Cites 1 search excerpt')).toBeVisible()
+})
+
+test('writing progress and elapsed time remain visible, then the timer stops',async ({page})=>{
+  await page.clock.install()
+  await page.addInitScript(()=>{
+    const fetch = window.fetch
+    window.fetch = (input,init)=>{
+      if (input !== '/api/research') return fetch(input,init)
+      const body = new ReadableStream({
+        start(controller) {
+          function send(packet:unknown) {
+            controller.enqueue(new TextEncoder().encode(JSON.stringify(packet)+'\n'))
+          }
+          send({progress:{label:'Comparing sources',detail:'Two results'}})
+          send({progress:{label:'Writing report',detail:'Checking citations on this Mac'}})
+          window.addEventListener('finish-research',()=>{
+            send({text:'Summary'})
+            send({done:true})
+            controller.close()
+          },{once:true})
+        },
+      })
+      return Promise.resolve(new Response(body))
+    }
+  })
+  const {button,field,approve,unexpected}=await setup(page)
+  await button('Research topic').click()
+  await field.fill(topic)
+  await approve.click()
+  await expect(page.locator('.activity summary')).toContainText('Writing report')
+  await expect(page.locator('.researchDetail')).toHaveText('Checking citations on this Mac')
+  await page.clock.fastForward(67000)
+  const timer = page.getByRole('timer',{name:'Research elapsed time'})
+  await expect(timer).toHaveText(/^1:\d\d$/)
+  await page.evaluate(()=>window.dispatchEvent(new Event('finish-research')))
+  await expect(button('Download report')).toBeVisible()
+  await expect(page.locator('.researchDetail')).toHaveCount(0)
+  const stopped = await timer.innerText()
+  await page.clock.fastForward(30000)
+  await expect(timer).toHaveText(stopped)
+  expect(unexpected).toEqual([])
 })

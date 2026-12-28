@@ -15,7 +15,7 @@ The fastest way to try the full loop is **Try a meeting → Send → Review & sa
 
 Fold checks for common changes to quantities, direction, actors, currencies, frequency, status and negation. These are local rules, primarily for English. They can reject correct wording or miss misleading claims. Citations show which text to inspect. They cannot establish whether the underlying source is accurate.
 
-Research allows up to 135 seconds for the local writing step. Planning and browsing take additional time. If the draft fails verification or writing times out, Fold presents available evidence directly. For a comparison of two recognized subjects, look for a table that separates page excerpts from search snippets. Check the original pages before relying on a snippet.
+In **Research**, select a citation to see the claim alongside the saved passage. This preview stays on your Mac. Opening the original website is a separate action. The report shows how many pages and search snippets it actually cites. The source list also includes other results considered during the run. The downloaded Markdown retains the numbered links.
 
 The original conversation remains visible in its open browser tab after locking a project. Locking stops reuse of its private history. Clear the session before sharing the screen.
 
@@ -37,6 +37,30 @@ After setup, start Fold and leave it idle. From the repository root run the foll
 ```
 
 Set `FOLD_TEST_VOICE=1` for the installed Whisper tests. The browser suite has additional opt-ins. `FOLD_TEST_MEETING=1` transcribes synthetic speech and runs the meeting workflow. `FOLD_TEST_IMAGE=1` exercises the installed FLUX model. `FOLD_TEST_ARTICLES=1`, `FOLD_TEST_WEB=1` and `FOLD_TEST_RESEARCH=1` contact public websites with the fixed test topics. Run these on an idle Mac. They can take several minutes.
+
+## Checking live research
+
+Fold can plan simple queries and rank direct matches without a model call. It can read two different sites at once. Attempts still count against the approved budget, including failed pages. Only selected evidence goes to the local writer. Fold checks each claim against its cited passages and can omit a failed secondary finding while keeping the supported report. A rejected draft or a stalled writer can still produce labeled research notes.
+
+The local writing step starts with a 135-second deadline. If the first draft needs correction, **Revising report** appears and Fold makes one more local attempt with the same evidence. It can extend the writing deadline by up to 40 seconds for that correction. Planning and browsing take additional time. You can stop the run at any point.
+
+The [research benchmark](../scripts/research_benchmark.py) exercises the installed model, search worker and public websites. With Fold running and idle, use the following command for three public topics. Each has a maximum of two searches and four page reads.
+
+```sh
+.venv/bin/python -B scripts/research_benchmark.py --approve-web
+```
+
+Use `--case mlx --pages 3` for the original comparison, or `--topic "How do solar panels work?"` for your own public question. Keep personal information out of topics. The benchmark saves reports, excerpts and phase timings under `.tools/research-benchmark/`. These files stay outside Git. Results depend on the search index, website availability and local load.
+
+The benchmark checks for a cited answer, distinct findings, comparison, limitations, working citation numbers, multiple hosts and at least one cited page. A digest or incomplete run fails. Review the saved passages to check factual support, particularly numbers, scope and exceptions. Two different websites can rely on the same underlying source.
+
+In one consecutive run on a 16 GB M4 with Neutrino-2, all three topics produced reports within the initial writing deadline. These elapsed times include browsing, with up to two searches and four page reads per topic.
+
+| Topic | Elapsed | Cited findings | Pages cited |
+| --- | ---: | ---: | ---: |
+| SQLite vs PostgreSQL for a small web app | 64 s | 4 | 3 |
+| MLX vs Core ML on Apple silicon | 119 s | 5 | 3 |
+| How heat pumps work in cold climates | 137 s | 3 | 3 |
 
 ## Five-person usability pilot
 

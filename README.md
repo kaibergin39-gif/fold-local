@@ -14,7 +14,7 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 | Documents and tools | Attach TXT, Markdown, CSV, DOCX or text-based PDF files. Search passages, count words and run calculations. |
 | [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export CSV, save selected tasks in an encrypted project, set reminders and draft follow-ups. |
 | [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open citations to check the original text. |
-| [Web and research](docs/previews/research-report.png) | Search the web or read a public page. For a cited report, approve a search and page budget, then let Fold compare sources. |
+| [Web and research](docs/previews/research-report.png) | Search the web or read a public page. Approve a browsing budget for a [cited report](docs/research-example.md), inspect each passage locally and export Markdown. |
 | [Workflows](docs/workflows.md) | Run specialist agents to draft a meeting follow-up, write a brief or edit a document. Inspect progress, source checks and built-in quality tests. |
 | [MCP connectors](docs/connectors.md) | Approve read-only tools to shift deadlines, count weekdays, find text and profile CSV files. Revoke permissions at any time. |
 | [Schedules](docs/projects.md#schedule-an-offline-task) | Run reminders, project questions or workflows once, daily or weekly while your Mac is awake, Fold is running and the vault is unlocked. |

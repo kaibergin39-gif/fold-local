@@ -1,17 +1,37 @@
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Children, type ReactNode } from 'react'
+import { Children, useState, type ReactNode } from 'react'
+import { CitationPreview, type Citation } from './Research'
 import type {Source, ProjectContext} from './client'
 
 type Props = {
   answer:string
   sources?:Source[]
+  research?:boolean
   passages?:ProjectContext['matches']
   showPassage?:(index:number)=>void
 }
 
+function CitationLink({source,id,research}:{source:Source; id:string; research?:boolean}) {
+  const [preview,setPreview] = useState<Citation>()
+  return <>
+    <a className="cite" href={source.url} target="_blank" rel="noopener noreferrer nofollow"
+      aria-haspopup={research ? 'dialog' : undefined}
+      onClick={research ? event=>{
+        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+        event.preventDefault()
+        const row = event.currentTarget.closest('tr')
+        const claim = row ? [...row.cells].map(cell=>cell.textContent.trim()).join(' · ')
+          : event.currentTarget.closest('p,li')?.textContent?.trim()
+        setPreview({source,id:Number(id),claim})
+      } : undefined}
+      title={(research ? 'Preview source · ' : '') + new URL(source.url).hostname + ' · ' + source.title}>[{id}]</a>
+    {preview && <CitationPreview citation={preview} close={()=>setPreview(undefined)}/>}
+  </>
+}
+
 // Links only come from numbered worker results. Keep model-authored URLs inert.
-export default function FormattedReply({answer, sources, passages, showPassage}:Props) {
+export default function FormattedReply({answer, sources, research, passages, showPassage}:Props) {
   function citations(children:ReactNode) {
     if (!sources?.length && !passages?.length) return children
     return Children.map(children, child => typeof child !== 'string' ? child :
@@ -23,9 +43,7 @@ export default function FormattedReply({answer, sources, passages, showPassage}:
           if (local && showPassage) return <button key={i+'-'+j} type="button" className="cite"
             title={local.name+' · Passage '+local.section} onClick={()=>showPassage(index)}>[{id}]</button>
           const source = sources?.[index]
-          return source ? <a key={i + '-' + j} className="cite" href={source.url}
-            target="_blank" rel="noopener noreferrer nofollow"
-            title={new URL(source.url).hostname + ' · ' + source.title}>[{id}]</a> : '[' + id + ']'
+          return source ? <CitationLink key={i+'-'+j} source={source} id={id} research={research}/> : '[' + id + ']'
         })
       }))
   }

@@ -37,6 +37,29 @@ def passage(source):
 
 
 class ClaimsTests(unittest.TestCase):
+    def test_matching_direction_for_another_subject_cannot_hide_a_reversal(self):
+        source = "The trial reduced waste. The pilot increased waste."
+        self.assertTrue(contradiction("The trial increased waste.", source))
+        self.assertIsNone(contradiction("The pilot increased waste.", source))
+
+    def test_feature_support_in_active_and_passive_voices(self):
+        examples = (
+            ("Stored procedures are not supported. The design favors simplicity for embedded procedures.",
+             "The library lacks stored procedures.", "The library supports stored procedures."),
+            ("The library does not support stored procedures.",
+             "Stored procedures are not supported.", "Stored procedures are supported."),
+            ("Stored procedures are supported.",
+             "The library supports stored procedures.", "The library lacks stored procedures."),
+            ("The engine does not require a separate server.",
+             "The engine avoids a separate server.", "The engine requires a separate server."),
+            ("Local processing removes the need for a network connection.",
+             "Local processing runs without a network connection.", "Local processing requires a network connection."),
+        )
+        for source, equivalent, reversal in examples:
+            with self.subTest(source=source):
+                self.assertIsNone(contradiction(equivalent, source))
+                self.assertTrue(contradiction(reversal, source))
+
     def test_paraphrases_and_reversals_in_every_validator(self):
         for source, reworded, changed in CASES:
             web = WebEvidence([PageContext(title="Example", text=source)], search=False, question="", budget=1000)

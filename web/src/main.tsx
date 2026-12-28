@@ -318,7 +318,8 @@ function App() {
     }
     if (retry && (last?.web || last?.research)) return
     if (expand && (!last || web || (last.web && !savedPage) || last.research || chat.mode !== 'chat')) return
-    const turn: Turn = research ? {id:crypto.randomUUID(), mode:'research', prompt:research.topic, answer:'', research}
+    const turn: Turn = research ? {id:crypto.randomUUID(), mode:'research', prompt:research.topic, answer:'', research,
+      researchTiming:{start:performance.now()}}
       : expand ? {id:crypto.randomUUID(), mode:'chat', prompt, answer:'', detail:'detailed', page:savedPage, project:scope}
       : retry ? {...chat.turns.at(-1)!, detail, answer: '', actions: undefined, error: undefined, activity: undefined, projectContext:undefined, proposal: undefined, webProposal: undefined}
       : {id: crypto.randomUUID(), mode:chat.mode, prompt, answer: '', web, project:scope,
@@ -366,7 +367,13 @@ function App() {
         : typeof controller.signal.reason === 'string' ? controller.signal.reason
         : research ? 'Research stopped. No further requests will run.' : 'Stopped.'
       editTurn(turn.id, t => ({...t, error: message}))
-    } finally { setRun(undefined) }
+    } finally {
+      if (turn.researchTiming) {
+        const researchTiming = {...turn.researchTiming, end:performance.now()}
+        editTurn(turn.id, t=>({...t,researchTiming}))
+      }
+      setRun(undefined)
+    }
   }
 
   function clear() {

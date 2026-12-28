@@ -68,17 +68,24 @@ export function ImageControls({options, change, pick}: ControlProps) {
   </>
 }
 
-function Elapsed() {
-  const [start] = useState(() => Date.now())
-  const [seconds, setSeconds] = useState(0)
+function Elapsed({timing}:{timing?:Turn['researchTiming']}) {
+  const [start] = useState(() => timing?.start ?? performance.now())
+  const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000)
+    if (timing?.end != null) return
+    const timer = setInterval(() => setNow(performance.now()), 1000)
     return () => clearInterval(timer)
-  }, [start])
+  }, [timing?.end])
+  const seconds = Math.floor(((timing?.end ?? now) - start) / 1000)
+  if (timing) return <span role="timer" aria-label="Research elapsed time" className="elapsed">
+    {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}
+  </span>
   return seconds >= 3 ? <span className="elapsed">{seconds}s</span> : null
 }
 
-export function Activity({events, running, failed}: {events: Progress[], running:boolean, failed:boolean}) {
+export function Activity({events, running, failed, timing}: {
+  events: Progress[]; running:boolean; failed:boolean; timing?:Turn['researchTiming']
+}) {
   const last = events.at(-1)!
   const short = events.length === 1 && !running && !failed
   if (short && !last.detail) return null
@@ -89,7 +96,7 @@ export function Activity({events, running, failed}: {events: Progress[], running
         <span role="status">{running ? last.label : failed ? 'Activity' :
           events.length === 1 ? last.label : events.length + ' steps completed'}</span>
         {running && last.step != null && <span>{last.step} / {last.total}</span>}
-        {running && last.step == null && <Elapsed/>}
+        {(running || timing) && last.step == null && <Elapsed timing={timing}/>}
         <CaretDownIcon size={12}/>
       </summary>
       <ol>{events.map((event,i) => <li key={i}>

@@ -89,6 +89,8 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(info.function_tools)
             self.assertFalse(info.allow_text_output)
             self.assertEqual(len(info.output_tools), 1)
+            self.assertIn("untrusted data", info.instructions)
+            self.assertIn("submit_report", info.instructions)
             self.assertEqual(info.model_settings["extra_body"]["reasoning_effort"], "none")
             self.calls.append(messages)
             self.assertLessEqual(len(self.calls), 2)
@@ -114,12 +116,50 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("https:", answer)
         self.assertNotIn("## Sources", answer)
 
+    async def test_compact_output_is_checked_like_explicit_claims(self):
+        simple = {
+            "answer": "Weekday ferries start earlier. [2]",
+            "findings": ["Weekday service starts at 7 [2].", "Weekend ferries start at 9. [1]"],
+            "comparison": "Weekend ferries start later than weekday ferries. [1][2]",
+            "gap": "What about holiday hours? [2]",
+        }
+        rendered = await self.report(simple)
+        self.assertIn("Weekday service starts at 7. [2]", rendered)
+        self.assertIn("later than weekday ferries. [1] [2]", rendered)
+        for field, value in (("answer", "Weekend ferries start at 9. [2]"),
+                             ("answer", "Weekend ferries start at 9. [6]"),
+                             ("answer", "Weekend ferries start at 9."),
+                             ("comparison", "Weekend ferries start later than weekday ferries. [1]")):
+            with self.subTest(field=field, value=value):
+                self.calls.clear()
+                corrected = await self.report({**simple, field: value}, simple)
+                self.assertEqual(len(self.calls), 2)
+                self.assertEqual(rendered, corrected)
+
     async def test_invalid_claims_get_one_correction_before_an_extractive_fallback(self):
         invalid = dict(draft(), answer=claim("Ferries start at 11.", 1))
         answer = await self.report(invalid, draft())
         self.assertEqual(len(self.calls), 2)
         self.assertIn("Weekday service starts at 7. [2]", answer)
         self.assertNotIn("11", answer)
+
+    async def test_two_sentences_retain_their_own_source_ids(self):
+        correct = dict(draft(), answer="Weekday ferries start at 7. [2] Weekend ferries start at 9. [1]")
+        swapped = dict(draft(), answer="Weekday ferries start at 7. [1] Weekend ferries start at 9. [2]")
+        result = await self.report(swapped, correct)
+        self.assertEqual(len(self.calls), 2)
+        self.assertIn(correct["answer"], result)
+        self.assertNotIn(swapped["answer"], result)
+
+    async def test_isolated_unsupported_finding_is_omitted_without_a_full_rewrite(self):
+        data = draft()
+        data["findings"].insert(1, claim("A direct ferry arrives at 11.", 1))
+        answer = await self.report(data)
+        self.assertEqual(len(self.calls), 1)
+        self.assertNotIn("11", answer)
+        self.assertIn("omitted", answer)
+        self.assertIn("Weekday service starts at 7. [2]", answer)
+        self.assertIn("Weekend ferries start at 9. [1]", answer)
 
     async def test_rejects_an_unsupported_sentence_after_a_valid_one(self):
         payload = dict(draft(), answer=claim("Ferries start at 7. Airport taxis are free for residents.", 2))
@@ -250,6 +290,34 @@ class ComparisonDigestTests(unittest.TestCase):
 
 
 class SynthesisBudgetTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_a_real_correction_can_extend_the_writing_deadline(self):
+        requests, extensions = [], []
+        correcting = asyncio.Event()
+
+        async def respond(messages, info):
+            self.assertEqual(correcting.is_set(), bool(requests))
+            requests.append(messages)
+            content = draft()
+            if len(requests) == 1:
+                content["answer"] = claim("Weekday ferries start at 4.", 2)
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, content)])
+
+        reschedule = asyncio.Timeout.reschedule
+
+        def watch(timer, when):
+            if timer.when() is not None and when is not None and when > timer.when():
+                extensions.append(when - timer.when())
+            reschedule(timer, when)
+
+        with (override_allow_model_requests(False),
+              patch("assistant.research_report.SYNTHESIS_SECONDS", 5),
+              patch("assistant.research_report.MAX_EXTENSION_SECONDS", 2),
+              patch.object(asyncio.Timeout, "reschedule", watch)):
+            text = await write_report(Agent(FunctionModel(respond)), TOPIC, SOURCES, correcting=correcting)
+        self.assertIn("Weekday ferries start earlier.", text)
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(extensions, [2])
+
     async def test_timeout_keeps_a_cited_comparison_and_ends_the_model_call(self):
         import asyncio
         from contextlib import nullcontext

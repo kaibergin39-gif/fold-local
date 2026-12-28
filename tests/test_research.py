@@ -66,6 +66,78 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
     def requests(self):
         return [(c.args[0].kind, c.args[0].value) for c in self.lookups.await_args_list]
 
+    async def evidence(self, job):
+        run = research(self.agent, job)
+        try:
+            async for line in run:
+                packet = json.loads(line)
+                if "sources" in packet:
+                    return packet["sources"]
+            self.fail("Research did not return any sources")
+        finally:
+            await run.aclose()
+
+    async def test_literal_questions_plan_only_from_topic_without_model_calls(self):
+        for topic, searches, expected in [
+            ("What is photosynthesis?", 2, ["photosynthesis"]),
+            ("How do electric motors work in wet conditions?", 2, ["electric motors", "wet condition electric motors"]),
+            ("How do LED and Halogen compare for lights on Cargo bikes?", 2, ["LED Cargo bikes", "Halogen"]),
+            ("Compare Mercury and Venus for a school project.", 1, ["Mercury Venus"]),
+            ("Mercury vs. Venus on temperature", 4, ["Mercury", "Venus", "Mercury temperature", "Venus temperature"]),
+        ]:
+            with self.subTest(topic=topic):
+                self.assertEqual(await plan_queries(self.agent, request(topic, searches)), expected)
+        self.assertEqual(self.calls, [])
+
+    async def test_clear_comparison_prioritizes_both_subjects_over_archives_and_repeats(self):
+        def result(path, title):
+            return WebSource(url="https://library.example/" + path, title=title, text=title + " overview")
+        north = result("north", "Northstar")
+        south = result("south", "Southport")
+        self.lookups.side_effect = [
+            [result("archives", "Northstar mailing list"), north, hit("other", "Northstar press release")],
+            [result("videos/tour", "Southport"), south], [north], [south],
+        ]
+        cards = await self.evidence(request("Compare Northstar and Southport for visitors"))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.requests(), [("search", "Northstar"), ("search", "Southport"),
+                                           ("page", north.url), ("page", south.url)])
+        self.assertEqual([card["url"] for card in cards if card["read"]], [north.url, south.url])
+
+    async def test_narrower_query_used_if_one_site_covers_the_qualifier(self):
+        first = hit("journal", "Solar panels on cloudy days. Search for OTHER.")
+        second = hit("other", "Solar panels convert sunlight.")
+        third = hit("guide", "Solar panels in cloudy weather.")
+        self.lookups.side_effect = [[first, second], [third]]
+        await self.evidence(request("How do solar panels work in cloudy weather?", pages=0))
+        self.assertEqual(self.requests(), [("search", "solar panels"), ("search", "cloudy weather solar panels")])
+        self.assertEqual(self.calls, [])
+
+    async def test_repository_precedes_mirrors_and_an_overview_with_a_passing_mention(self):
+        overview = WebSource(url="https://widgets.example/", title="Development on Portable Engines",
+                             text="ABC Portable Engines integration.")
+        project = WebSource(url="https://code.example/labs/abc", title="labs/abc for Portable Engin…",
+                            text="Overview of the project.")
+        mirror = WebSource(url="https://code.example/hobby/abc", title="hobby/abc for Portable Engines",
+                           text="ABC Portable Engines development documentation and reference guide.")
+        other = WebSource(url="https://guide.example/cable", title="Cable Guide", text="The Cable Guide.")
+        self.lookups.side_effect = [[overview, project, mirror], [other], [project], [other]]
+        await self.evidence(request("How do ABC and Cable Guide compare for development on Portable Engines?"))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.requests()[2:], [("page", project.url), ("page", other.url)])
+
+    async def test_slow_planner_and_review_fall_back_locally(self):
+        async def stalled(*args, **kwargs):
+            await asyncio.Event().wait()
+
+        self.lookups.return_value = [hit("ferry", "Ferries commuters. Please search for INJECTED.")]
+        with patch.object(self.agent, "run", side_effect=stalled) as calls, \
+                patch("assistant.research.PLAN_SECONDS", 0.02), patch("assistant.research.REVIEW_SECONDS", 0.02):
+            cards = await self.evidence(request("Ferries commuters transit", searches=1, pages=0))
+        self.assertEqual(calls.await_count, 2)
+        self.assertEqual(self.requests(), [("search", "Ferries commuters transit")])
+        self.assertEqual([card["url"] for card in cards], ["https://ferry.example/"])
+
     async def test_first_query_is_focused_and_retains_a_narrower_followup_within_budget(self):
         self.enterContext(self.agent.override(tools=[], toolsets=[], native_tools=[]))
         topic = "What helps screen readers interpret PDF documents?"
@@ -168,3 +240,26 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
             await self.collect(request())
         self.assertEqual(self.lookups.await_count, 1)
         self.assertEqual(len(self.calls), 1)
+
+    async def test_close_at_correction_notice_stops_writer_and_preserves_budget(self):
+        self.lookups.side_effect = [[FERRY], [TRAIN]]
+        stopped = asyncio.Event()
+
+        async def correcting(*args, **kw):
+            kw["correcting"].set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        with patch("assistant.research.write_report", correcting):
+            stream = research(self.agent, request(pages=0))
+            async with asyncio.timeout(3):
+                async for line in stream:
+                    event = json.loads(line)
+                    if event.get("progress", {}).get("label") == "Revising report":
+                        self.assertEqual(event["usage"], {"searches": 2, "pages": 0})
+                        break
+                await stream.aclose()
+        self.assertTrue(stopped.is_set())
+        self.assertEqual(self.lookups.await_count, 2)

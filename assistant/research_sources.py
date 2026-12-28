@@ -1,7 +1,7 @@
 """One approved research job. Only search results can become page requests."""
 
 import re
-from asyncio import sleep
+from asyncio import gather, sleep
 from time import monotonic
 from unicodedata import normalize
 
@@ -121,15 +121,34 @@ class ResearchSources:
         return [i for i in range(1, len(self._targets) + 1) if i not in self._tried]
 
     async def read(self, index: int) -> None:
-        if type(index) is not int or not 1 <= index <= len(self._targets):
-            raise WebError("Choose a numbered search result.")
-        if index in self._tried:
+        errors = await self.read_pages([index])
+        if errors:
+            raise errors[0]
+
+    async def read_pages(self, indices: list[int]) -> list[WebError]:
+        """Reserve both reads up front, then apply redirects in the original order."""
+        if not 1 <= len(indices) <= 2 or any(
+                type(i) is not int or not 1 <= i <= len(self._targets) for i in indices):
+            raise WebError("Choose one or two numbered search results.")
+        if self._tried.intersection(indices) or len(set(indices)) != len(indices):
             raise WebError("That page was already attempted. Choose a different result.")
-        if self.pages_used >= self.job.pages:
+        if self.pages_used + len(indices) > self.job.pages:
             raise WebError("Page budget reached. Continue with existing evidence.")
-        self.pages_used += 1
-        self._tried.add(index)
-        page, = await _collect(WebRequest(kind="page", value=self._targets[index - 1]))
+        self.pages_used += len(indices)
+        self._tried.update(indices)
+        results = await gather(*(_collect(WebRequest(kind="page", value=self._targets[i - 1]))
+                                 for i in indices), return_exceptions=True)
+        errors = []
+        for index, result in zip(indices, results):
+            try:
+                if isinstance(result, BaseException):
+                    raise result
+                self._accept_page(index, result[0])
+            except WebError as exc:
+                errors.append(exc)
+        return errors
+
+    def _accept_page(self, index: int, page: Evidence):
         # A video player or JavaScript shell can return a successful HTTP
         # response with a few navigation labels and no actual article.
         if (page.text.startswith("Page description (metadata only)") or

@@ -29,6 +29,8 @@ _VERBS = _aliases(
     "review reviews reviewed inspect inspected check checks checked",
     "own owns owned owner manages manage leads runs",
     "send sends sent share shares shared email emails emailed forward forwards forwarded",
+    "support supports supported supporting",
+    "require requires required requiring",
 )
 _OPPOSITES = ({"rise", "fall"}, {"planned", "completed"}, {"approve", "reject"})
 _ACTIONS = {"draft", "approve", "reject", "review", "send"}
@@ -43,7 +45,8 @@ _UNITS = _aliases(
 )
 _CURRENCY = {"usd", "gbp", "eur", "jpy"}
 _RATE = _aliases("day daily", "week weekly", "month monthly", "quarter quarterly", "year annually yearly annual")
-_NEGATIVE = {"not", "no", "never", "neither", "without"}
+_NEGATIVE = {"not", "no", "never", "neither", "without", "lack", "lacks", "lacking", "lacked",
+             "avoid", "avoids", "avoiding", "avoided"}
 _DAYS = set("monday tuesday wednesday thursday friday saturday sunday".split())
 _MONTHS = set("january february march april may june july august september october november december".split())
 _FILLERS = set("will shall had did has have is does would costs cost says reported reports report "
@@ -77,6 +80,7 @@ def unsupported_figures(claim: str, source: str) -> set[str]:
 def _clean(text: str) -> str:
     text = normalize("NFKC", text).casefold().replace("−", "-").replace("’", "'")
     text = re.sub(r"n't\b|\bcannot\b|\bfailed to\b", " not", text)
+    text = re.sub(r"\b(?:removes?|eliminates?) (?:the |any )?need for\b", "without", text)
     text = re.sub(r"\bnot only\b", "", text)
     text = re.sub(r"\b(up|down) (?=(?:by )?\d)", lambda m: "rise " if m[1] == "up" else "fall ", text)
     text = re.sub(r",(?=\d{3}\b)", "", text)
@@ -141,9 +145,18 @@ class _Span:
     def negates(self, words: set[str], verbs: set[str]) -> bool:
         # An unrelated negative phrase in a long sentence must not reverse the
         # fact being summarized. Look for its predicate near the negator.
-        return any(w in words or _VERBS.get(w) in verbs
-                   for i, token in enumerate(self.words) if token in _NEGATIVE
-                   for w in self.words[i+1:i+6])
+        for i, token in enumerate(self.words):
+            if token not in _NEGATIVE:
+                continue
+            if any(w in words or _VERBS.get(w) in verbs for w in self.words[i+1:i+6]):
+                return True
+            # "The features are not supported" can be restated as
+            # "the product lacks the features", with the noun on the other side.
+            if (i > 1 and self.words[i-1] in {"is", "are", "was", "were"} and
+                    self.words[i+1:i+2] in (["supported"], ["included"], ["available"], ["required"]) and
+                    words.intersection(self.words[max(0, i-4):i-1])):
+                return True
+        return False
 
     def measure(self):
         # Figures are checked against the entire citation. A *local* allocation
@@ -225,7 +238,11 @@ def contradiction(claim: str, evidence: str) -> str | None:
             continue
 
         def score(span):
-            return (len(span.anchors & row.anchors), len(span.verbs & row.verbs),
+            # Support and requirement predicates were formerly ordinary word
+            # anchors. Preserve their weight without letting a matching action
+            # on a different subject outrank the subject being checked.
+            shared = span.verbs & row.verbs
+            return (len(span.anchors & row.anchors) + len(shared & {"support", "require"}), len(shared),
                     len(span.amounts.keys() & row.amounts.keys()))
         best = max(score(sources[i]) for i in ids)
         problems = [_compare(row, sources[i]) for i in sorted(ids) if score(sources[i]) == best]

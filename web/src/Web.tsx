@@ -1,5 +1,6 @@
 import { ArrowUpRightIcon, BookOpenIcon, CaretDownIcon, GlobeIcon, LinkIcon, MagnifyingGlassIcon, XIcon } from '@phosphor-icons/react'
 import type {Source, Turn, WebRequest} from './client'
+import { reportCitations } from './Research'
 import './web.css'
 
 export function webRequest(raw: string): WebRequest {
@@ -111,8 +112,20 @@ export function withSources(t:Turn) {
     (s.read === undefined ? '' : s.read ? ' · Page read' : ' · Search excerpt') +
     (t.research ? ' · `' + s.title.replace(/[`\r\n]/g, ' ') + '`' : '')).join('\n')
   const license = t.research || t.web?.kind === 'search' ? '\n\nSearch via [Mwmbl](https://developer.mwmbl.org/terms/) · CC BY-NC-SA 4.0' : ''
-  const heading = t.research ? '# Fold research\n\n' + t.prompt.replace(/[<>\[\]*_#`]/g,'\\$&') + '\n\n' +
+  if (!t.research) return t.answer + '\n\n## Sources\n\n' + refs + license
+  const {cited,counts} = reportCitations(t)
+  const heading = '# Fold research\n\n' + t.prompt.replace(/[\\<>\[\]*_#`]/g,'\\$&') + '\n\n' +
     (t.usage?.searches ?? 0) + ' of ' + t.research.searches + ' searches · ' +
-    (t.usage?.pages ?? 0) + ' of ' + t.research.pages + ' page reads\n\n' : ''
-  return heading + t.answer + '\n\n## Sources\n\n' + refs + license
+    (t.usage?.pages ?? 0) + ' of ' + t.research.pages + ' page reads' +
+    (counts ? ' · Cites ' + counts : '') + '\n\n'
+  // Keep the text readable in a plain editor. Markdown readers resolve each
+  // numbered reference to its original URL, even with multiple IDs per claim.
+  const definitions = t.sources.flatMap((s,i)=>cited.has(i+1) ? ['['+(i+1)+']: <'+s.url+'>'] : [])
+  const body = t.answer
+    .replace(/!?\[([^\[\]\n]*)\]\([^\n)]*\)/g,'$1')
+    .replace(/<(?=[!/a-z])/gi,'&lt;')
+    .replace(/!(?=\[)/g,'! ')
+    .replace(/\[(\d+(?:,\s*\d+)*)\]/g,(_,ids:string)=>'['+ids.split(/,\s*/).join('] [')+']')
+  return heading + body + '\n\n## Sources\n\n' + refs + license +
+    (definitions.length ? '\n\n' + definitions.join('\n') : '')
 }

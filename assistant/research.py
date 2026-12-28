@@ -1,5 +1,6 @@
 """Plan from the approved topic, select from public results, then synthesize offline."""
 
+import asyncio
 import json
 import re
 from datetime import date
@@ -12,6 +13,7 @@ from pydantic_ai.usage import UsageLimits
 
 from .agent import packet
 from .passages import terms
+from .research_evidence import writer_cards
 from .research_report import select_passages, write_report
 from .research_sources import ResearchRequest, ResearchSources, valid_query
 from .web_fetch import RateLimited, WebError
@@ -51,8 +53,10 @@ class SourceReview(BaseModel):
     next_query: int = Field(ge=0, le=4, description="Number of a remaining query, or zero to stop searching")
 
 
-_DECISION_SETTINGS = {"temperature": 0.1, "max_tokens": 384, "extra_body": {"reasoning_effort": "none"}}
-_DECISION_ERRORS = (UnexpectedModelBehavior, UsageLimitExceeded, ModelAPIError)
+_DECISION_SETTINGS = {"temperature": 0.1, "max_tokens": 192, "extra_body": {"reasoning_effort": "none"}}
+_DECISION_ERRORS = (UnexpectedModelBehavior, UsageLimitExceeded, ModelAPIError, TimeoutError)
+PLAN_SECONDS = 20
+REVIEW_SECONDS = 15
 _COMPARE = re.compile(r"\b(vs|versus|compare[ds]?|comparing|comparison|differs?|differences?)\b", re.I)
 _FILLER = set("how what where when why who which is do are does can should for on the with and vs "
               "versus compare comparing comparison between different differences".split())
@@ -96,7 +100,10 @@ def _targets(plan: ComparisonPlan, topic: str) -> list[tuple[str, str]]:
     if not all(map(literal, sides)) or sides[0].casefold() == sides[1].casefold():
         return []
     fields = [f.strip() for f in plan.fields if literal(f.strip())]
-    if not fields and (tail := re.search(r"\b(?:on|by|in terms of) (.+?)\s*[?.!]*$", topic, re.I)):
+    # "for apps on phones" is context, not a request for a field called "phones".
+    end = topic.casefold().rfind(sides[1].casefold()) + len(sides[1])
+    if not fields and (tail := re.fullmatch(r"\s+(?:compare )?(?:on|by|in terms of) (.+?)\s*[?.!]*",
+                                           topic[end:], re.I)):
         fields = [f.strip() for f in re.split(r",|\band\b", tail[1], flags=re.I) if literal(f.strip())]
     return [(side, field) for side in sides for field in dict.fromkeys(["", *fields[:4]])]
 
@@ -148,13 +155,76 @@ def _follow_up(gaps, pending: dict[int, str]) -> int:
     return best if best and score(best) else 0
 
 
+def _literal_plan(job: ResearchRequest):
+    """Resolve unambiguous forms directly. Keep complex questions for the planner."""
+    topic = " ".join(job.topic.split()).rstrip("?.!")
+    phrase = r"[\w.+#-]+(?: [\w.+#-]+){0,3}?"
+    how = re.fullmatch(rf"how (?:do|does) ({phrase}) work(?: (?:in|for|on) ({phrase}))?", topic, re.I)
+    if how and terms(how[1]) and not _COMPARE.search(topic):
+        subject, context = how.groups()
+        queries = [subject]
+        if context:
+            # Use an attributive singular in the narrower keyword combination.
+            if context.islower():
+                context = " ".join(_roots(context.split()))
+            queries.append(context + " " + subject)
+        return queries[:job.searches], []
+    definition = re.fullmatch(rf"(?:what (?:is|was)|who (?:is|was)|explain|tell me about) ({phrase})", topic, re.I)
+    if definition and terms(definition[1]) and not re.search(r"\b(?:and|or|for|vs|versus|between)\b", topic, re.I):
+        return [definition[1]], []
+
+    # Matching complete forms prevents a compound question becoming a different
+    # outbound search. The names and optional qualifier all come from the topic.
+    if len(re.findall(r"\band\b", topic, re.I)) > 1:
+        return None
+    forms = [
+        rf"how (?:do|does) ({phrase}) and ({phrase}) (?:compare|differ)",
+        rf"compare ({phrase}) (?:and|with|to) ({phrase})",
+        rf"({phrase}) (?:vs\.?|versus) ({phrase})",
+        rf"what (?:is the difference|are the differences) between ({phrase}) and ({phrase})",
+    ]
+    for form in forms:
+        match = re.fullmatch(form + r"(?: (?:for|on|by|in terms of) ([\w .+#-]+))?", topic, re.I)
+        if not match:
+            continue
+        first, second, qualifier = match.groups()
+        if any(not label[0].isupper() or re.search(r"\b(?:or|for|on|by|and|vs)\b", label, re.I)
+               for label in (first, second)):
+            break
+        # A specific platform/domain makes a short acronym less ambiguous.
+        context = ""
+        if qualifier and (suffix := re.search(r"(?:^|\b(?:on|in|for) )([A-Z][\w-]*(?: [\w-]+)?)$", qualifier)):
+            context = suffix[1]
+        plan = ComparisonPlan(first_subject=first, second_subject=second, context=context)
+        targets = _targets(plan, topic)
+        if not targets:
+            break
+        queries = [first + " " + second] if job.searches == 1 else [
+            label + (" " + context if context and label.isupper() and len(label) <= 5 else "")
+            for label in (first, second)
+        ]
+        fields = [field for side, field in targets if field and side == first]
+        if not fields and qualifier:
+            # Distinct follow-ups for larger budgets, approved before any
+            # result is fetched. Keep only the most specific context terms.
+            words = [word for word in qualifier.split() if terms(word)]
+            if words:
+                fields = [" ".join(words[-2:])]
+        queries.extend(side + " " + field for field in fields for side in (first, second))
+        return list(dict.fromkeys(queries))[:job.searches], targets
+    return None
+
+
 async def _plan(agent: Agent, job: ResearchRequest) -> tuple[list[str], list[tuple[str, str]]]:
+    literal = _literal_plan(job)
+    if literal and all(valid_query(q) for q in literal[0]):
+        return literal
     queries = []
     targets = []
     comparison = _COMPARE.search(job.topic)
     schema = ComparisonPlan if comparison else SearchPlan
     try:
-        result = await agent.run(
+        result = await asyncio.wait_for(agent.run(
             job.topic, output_type=ToolOutput(schema, name="plan_searches", strict=False),
             instructions=f"""Today is {date.today().isoformat()}. Plan web research on the supplied topic.
 Return up to {job.searches} distinct searches in the user's language. The search engine struggles
@@ -165,8 +235,8 @@ No URLs, questions or operators. For comparisons give the two exact
 names separately, with the shared domain as context. Copy any requested fields exactly from
 the topic. Use an empty list if no criteria were named. Use any remaining searches for another
 perspective. For one subject, cover distinct aspects or check an independent source.""",
-            model_settings=_DECISION_SETTINGS, usage_limits=UsageLimits(request_limit=2),
-        )
+            model_settings=_DECISION_SETTINGS, usage_limits=UsageLimits(request_limit=1),
+        ), timeout=PLAN_SECONDS)
         plan = result.output
         if isinstance(plan, ComparisonPlan):
             targets = _targets(plan, job.topic)
@@ -200,24 +270,71 @@ def host(source) -> str:
     return urlsplit(source.url).hostname.removeprefix("www.")
 
 
+def _roots(words):
+    """Keep lexical variants as a weak signal, never an exact comparison match."""
+    for word in words:
+        if len(word) > 4 and word.endswith("ies"):
+            yield word[:-3] + "y"
+        elif len(word) > 4 and word.endswith("s") and not word.endswith(("ss", "is", "us")):
+            yield word[:-1]
+        else:
+            yield word
+
+
+def _signals(store: ResearchSources):
+    """Rank the whole result set locally, before deciding whether a model is needed."""
+    topic = terms(store.job.topic) - _FILLER
+    queries = [terms(q) for q in store.queries]
+    concepts = set(_roots(topic.union(*queries)))
+    repositories = set()
+    for hit, origin in zip(store.sources, store.origins):
+        query = queries[origin - 1]
+        title, body = terms(hit.title), terms(hit.text)
+        path = urlsplit(hit.url).path
+        # A truncated title can hide the final letters of a query term. Use
+        # this only for ranking. Citations still require unabridged evidence.
+        if tail := re.search(r"(\w{4,})(?:…|\.\.\.)$", hit.title):
+            title.update(word for word in query if word.startswith(tail[1].casefold()))
+        # Prefer the highest search result for a named project over forks
+        # using an identical repository name and description on the same host.
+        slug = path.strip("/").casefold()
+        project = slug.rsplit("/", 1)[-1]
+        repo = slug.count("/") == 1 and slug in hit.title.casefold() and project in query
+        # Prefer actual articles over video players, support threads and indexes.
+        listing = (re.search(r"/(?:videos?|watch|podcasts?|webinars?|events?|forums?|issues|threads?|"
+                             r"[a-z]+\d{2,4}/\d+)(?:/|$)", path, re.I) or
+                   re.search(r"\b(?:watch now|video player|register now|upcoming webinar|mailing lists?|"
+                             r"repositories available|top-level files)\b", hit.title + " " + hit.text[:500], re.I))
+        overlap = len(concepts.intersection(_roots(title | body)))
+        direct = bool(query) and query <= title | body
+        # Archives, abstracts, documentation and precise title matches make
+        # useful starting points. Website text never creates search terms.
+        score = 3 * len(title & topic) + 2 * len(title & query) + overlap
+        score += 8 * (set(_roots(title)) == set(_roots(query)))
+        score += 5 * bool(re.search(r"\babstract\b", hit.text, re.I))
+        score += 3 * bool(re.search(r"\b(?:guide|documentation|reference)\b", hit.title, re.I))
+        score += 4 * bool(terms(host(hit) + "/" + path.strip("/").split("/")[0]) & (topic - query))
+        if repo:
+            key = (host(hit), project)
+            if key in repositories:
+                listing = True
+            else:
+                score += 7
+                repositories.add(key)
+        if not slug and not query <= title:
+            score -= 7
+        yield (bool(listing), overlap, direct, score)
+
+
 def prioritize(store: ResearchSources, ranked: list[int]) -> list[int]:
     """Keep real IDs and direct matches. Give each search a chance before a repeat."""
     ids = list(dict.fromkeys(i for i in ranked if 1 <= i <= len(store.sources)))
-    topic = terms(store.job.topic) - _FILLER
-    queries = [terms(q) for q in store.queries]
-    metrics = {}
+    metrics = dict(enumerate(_signals(store), 1))
     fallback = not ids
-    for i, (hit, origin) in enumerate(zip(store.sources, store.origins), 1):
-        query = queries[origin - 1]
-        title, body = terms(hit.title), terms(hit.text)
-        direct = bool(query) and query <= title | body
-        overlap = len((query | topic) & (title | body))
-        media = re.search(r"/(videos?|watch|podcasts?|webinars?|events?)(/|$)", urlsplit(hit.url).path)
-        listing = re.search(r"\b(watch now|video player|register now|upcoming webinar)\b", hit.text, re.I)
-        metrics[i] = (bool(media or listing), not overlap, not direct, -overlap)
+    for i, (listing, overlap, direct, score) in metrics.items():
         # A second relevant match is useful when the first is unavailable.
         # Never populate an empty ranking with completely unrelated links.
-        if i not in ids and (direct or (fallback and overlap)):
+        if i not in ids and (direct or (fallback and overlap >= 2)):
             ids.append(i)
 
     # Reserve room for evidence on each subject before spending multiple
@@ -226,9 +343,10 @@ def prioritize(store: ResearchSources, ranked: list[int]) -> list[int]:
 
     def priority(i):
         origin = store.origins[i - 1]
-        media, unrelated, partial, score = metrics[i]
-        return (unrelated, origin in covered, media, host(store.sources[i - 1]) in domains,
-                partial, score if fallback else 0)
+        listing, overlap, direct, score = metrics[i]
+        repeat = host(store.sources[i - 1]) in domains
+        return (not overlap, origin in covered, listing, not direct,
+                4 * repeat - score if fallback else 0, repeat)
 
     while ids and len(ordered) < 8:
         chosen = min(ids, key=priority)
@@ -240,15 +358,34 @@ def prioritize(store: ResearchSources, ranked: list[int]) -> list[int]:
 
 
 async def review(agent: Agent, store: ResearchSources, pending: dict[int, str]) -> tuple[list[int], int]:
+    # A model ranking over 10-20 snippets costs more than many page reads.
+    # Reserve one short review for ambiguous first results. Later lookups are
+    # scored locally, so page text never becomes the input to a second reviewer.
+    matches = {origin for origin, (listing, _, direct, _) in zip(store.origins, _signals(store))
+               if direct and not listing}
+    first_review = min(store.job.searches, 2 if _COMPARE.search(store.job.topic) else 1)
+    if matches == set(range(1, store.searches_used + 1)) or store.searches_used > first_review:
+        ranking = prioritize(store, [])
+        if not pending or len({host(store.sources[i - 1]) for i in ranking}) < 2:
+            return ranking, next(iter(pending), 0)
+        # Use a narrower, already planned query when a broad first search
+        # omitted part of the topic. No additional terms come from the results.
+        for i, query in pending.items():
+            requested = set(_roots(terms(query)))
+            supporting = {host(s) for s in store.sources
+                          if requested and requested <= set(_roots(terms(s.title + " " + s.text)))}
+            if requested and len(supporting) < 2:
+                return ranking, i
+        return ranking, 0
     candidates = [
         {"id": i, "search": store.queries[store.origins[i - 1] - 1],
-         "site": host(s), "title": s.title, "snippet": s.text[:220]}
+         "site": host(s), "title": s.title[:90], "snippet": s.text[:105]}
         for i, s in enumerate(store.sources, 1)
     ]
     decision = None
     if candidates:
         try:
-            result = await agent.run(
+            result = await asyncio.wait_for(agent.run(
                 json.dumps({"topic": store.job.topic, "remaining_queries": pending,
                             "results": candidates}, ensure_ascii=False),
                 output_type=ToolOutput(SourceReview, name="choose_evidence", strict=False),
@@ -261,7 +398,7 @@ Skip unrelated results, user profiles and duplicates. Choose one remaining query
 fill a gap or help check a claim. Search for BOTH subjects of a comparison before stopping.
 Use 0 if the evidence is sufficient or no queries remain.""",
                 model_settings=_DECISION_SETTINGS, usage_limits=UsageLimits(request_limit=1),
-            )
+            ), timeout=REVIEW_SECONDS)
             decision = result.output
         except _DECISION_ERRORS:
             pass
@@ -274,9 +411,15 @@ Use 0 if the evidence is sufficient or no queries remain.""",
     return ranking, next(iter(pending))
 
 
-def source_cards(sources, passages):
-    return [{"url": s.url, "title": s.title, "read": s.read,
-             "excerpt": passages[i]["excerpt"]} for i, s in enumerate(sources, 1)]
+def source_cards(sources, passages, selected):
+    results = []
+    for i, source in enumerate(sources, 1):
+        card = {"url": source.url, "title": source.title, "read": source.read,
+                "excerpt": passages[i]["excerpt"]}
+        if i in selected and selected[i]["excerpt"] != card["excerpt"]:
+            card["writerExcerpt"] = selected[i]["excerpt"]
+        results.append(card)
+    return results
 
 
 async def research(agent: Agent, job: ResearchRequest):
@@ -324,22 +467,34 @@ async def research(agent: Agent, job: ResearchRequest):
         # Page text never goes to the planner. Selection comes from search hits
         # only, and the worker independently checks every address and redirect.
         while store.pages_used < job.pages:
-            index = next((i for i in ranking if i in store.unread()), None)
-            if index is None:
+            indices, hosts = [], set()
+            unread = set(store.unread())
+            for index in ranking:
+                item = store.sources[index - 1]
+                if index not in unread:
+                    continue
+                if host(item) in hosts:
+                    # Preserve the second subject even if both top-ranked
+                    # pages must be read sequentially from the same site.
+                    break
+                indices.append(index)
+                hosts.add(host(item))
+                number = store.pages_used + len(indices)
+                yield update(f"Page {number} of {job.pages}", host(item) + " · " + item.title, page=len(indices))
+                if number == job.pages or len(indices) == 2:
+                    break
+            if not indices:
                 break
-            item = store.sources[index - 1]
-            yield update(f"Page {store.pages_used + 1} of {job.pages}", host(item) + " · " + item.title, page=1)
-            try:
-                await store.read(index)
-            except WebError as exc:
+            for exc in await store.read_pages(indices):
                 yield update("Page unavailable", str(exc))
             ranking = _cover(store, ranking, targets)
 
         # A full page can omit a detail from its search snippet. Recheck the
         # excerpts that will actually reach the model before freezing citations.
         evidence = store.evidence(ranking)
-        passages = select_passages(job.topic, evidence)
-        gaps = _missing(targets, ((c["title"], c["excerpt"]) for c in passages.values()))
+        passages = select_passages(job.topic, evidence, targets)
+        selected = writer_cards(job.topic, passages, targets)
+        gaps = _missing(targets, ((c["title"], c["excerpt"]) for c in selected.values()))
 
         choice = _follow_up(gaps, pending)
         if not choice or store.searches_used >= job.searches:
@@ -349,15 +504,30 @@ async def research(agent: Agent, job: ResearchRequest):
     # Cards, citations and exported Markdown share this final order.
     read_count = sum(item.read for item in evidence)
     unresolved = [(s, f) for s, f in gaps if not f or (s, "") not in gaps]
-    yield packet(sources=source_cards(evidence, passages))
+    yield packet(sources=source_cards(evidence, passages, selected))
     excerpts = len(evidence) - read_count
     detail = (f"{read_count} {'page' if read_count == 1 else 'pages'} read · "
               f"{excerpts} search {'excerpt' if excerpts == 1 else 'excerpts'}")
     yield update("Comparing sources" if len(evidence) > 1 else "Checking evidence", detail)
-    report = await write_report(agent, job.topic, evidence, cards=passages, unresolved=unresolved, targets=targets)
+    count = len(selected)
+    yield update("Writing report", f"Drafting and checking citations on this Mac using {count} "
+                 + ("source" if count == 1 else "sources"))
+    correcting = asyncio.Event()
+    writer = asyncio.create_task(write_report(
+        agent, job.topic, evidence, cards=selected, unresolved=unresolved, targets=targets, correcting=correcting))
+    notice = asyncio.create_task(correcting.wait())
+    try:
+        await asyncio.wait((writer, notice), return_when=asyncio.FIRST_COMPLETED)
+        if correcting.is_set() and not writer.done():
+            yield update("Revising report", "Checking a corrected draft against the same sources on this Mac")
+        report = await writer
+    finally:
+        for task in (notice, writer):
+            task.cancel()
+        await asyncio.gather(notice, writer, return_exceptions=True)
     if unresolved:
         names = ", ".join(f"{side} ({field})" if field else side for side, field in unresolved)
-        report = ("### Unresolved comparison\n\nI couldn't verify these items in the selected passages "
-                  f"within your budget — {names}.\n\n" + report)
+        report += ("\n\n### Unresolved comparison\n\nI couldn't verify these items in the selected passages "
+                   f"within your budget — {names}.")
     yield packet(text=report)
     yield packet(done=True)

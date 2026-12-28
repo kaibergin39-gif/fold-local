@@ -91,6 +91,65 @@ class ResearchSourceTests(unittest.IsolatedAsyncioTestCase):
             await sources.read(1)
         self.assertEqual((sources.pages_used, self.worker.await_count), (0, 1))
 
+    async def test_paired_reads_reserve_both_slots_and_keep_redirect_order(self):
+        sources = budget()
+        await sources.search("query")
+        second = asyncio.Event()
+
+        async def read(request):
+            self.assertEqual(sources.pages_used, 2)
+            if request.value.endswith("/a"):
+                await second.wait()
+                return [hit("b", "First requested, last returned")]
+            second.set()
+            return [hit("b", "Canonical page")]
+
+        self.worker.side_effect = read
+        errors = await asyncio.wait_for(sources.read_pages([1, 2]), 1)
+        self.assertEqual(errors, [])
+        self.assertEqual([e.text for e in sources.evidence([1, 2])], ["Canonical page"])
+        self.assertEqual(sources.unread(), [])
+
+    async def test_failed_or_invalid_pair_does_not_spend_extra_attempts(self):
+        sources = budget(pages=1)
+        await sources.search("query")
+        for pair in ([1, 1], [1, 99], [1, 2], [1, True], []):
+            with self.assertRaises(WebError):
+                await sources.read_pages(pair)
+        self.assertEqual((sources.pages_used, self.worker.await_count), (0, 1))
+        sources = budget()
+        await sources.search("query")
+        self.worker.side_effect = [OSError("internal failure"), [hit("b", "Page B")]]
+        errors = await sources.read_pages([1, 2])
+        self.assertEqual(len(errors), 1)
+        self.assertNotIn("internal failure", str(errors[0]))
+        self.assertEqual([s.read for s in sources.sources], [False, True])
+        self.assertEqual(sources.pages_used, 2)
+
+    async def test_cancelling_a_pair_stops_both_workers_without_refund(self):
+        sources = budget()
+        await sources.search("query")
+        both_started = asyncio.Event()
+        active = set()
+
+        async def read(request):
+            active.add(request.value)
+            try:
+                if len(active) == 2:
+                    both_started.set()
+                await asyncio.Event().wait()
+            finally:
+                active.discard(request.value)
+
+        self.worker.side_effect = read
+        pair = asyncio.create_task(sources.read_pages([1, 2]))
+        await asyncio.wait_for(both_started.wait(), 1)
+        pair.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await pair
+        self.assertEqual(active, set())
+        self.assertEqual((sources.pages_used, sources.unread()), (2, []))
+
     async def test_navigation_only_page_keeps_its_original_snippet(self):
         source = hit("video", "Ferry service changes for commuters. " * 4)
         self.worker.side_effect = [[source], [hit("video", "More videos About")]]

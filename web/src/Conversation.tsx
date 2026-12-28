@@ -1,15 +1,16 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwiseIcon, BookmarkSimpleIcon, CheckIcon, CopyIcon, ImageIcon, GlobeIcon,
   DownloadSimpleIcon, FileTextIcon, BookOpenIcon, ArrowsOutSimpleIcon, BinocularsIcon,
   CaretDownIcon, FolderIcon, LockKeyIcon } from '@phosphor-icons/react'
 import type { Chat, ResearchJob, Source, Turn } from './client'
-import { ResearchStatus } from './Research'
+import { ResearchGuide, ResearchStatus } from './Research'
 import { ActionItems, type ActionItem } from './ActionItems'
 import { Activity, ImageResult, Preview, type Prepare } from './Pictures'
 import { MissingArticle, Sources, withSources, type ReviewWeb } from './Web'
 
 const loadReply = () => import('./FormattedReply')
-const FormattedReply = lazy(loadReply)
+// A draft keystroke should not reparse every previous report.
+const FormattedReply = memo(lazy(loadReply))
 
 const matchLabels = {
   keyword:'Keyword match', semantic:'Semantic match', both:'Keyword and semantic match',
@@ -52,7 +53,7 @@ function showPassage(turnId:string,index:number) {
   row?.scrollIntoView({block:'nearest'})
 }
 
-function Copy({text}: {text: string}) {
+function Copy({turn}: {turn: Turn}) {
   const [label, setLabel] = useState('Copy reply')
   useEffect(() => {
     if (label === 'Copy reply') return
@@ -60,7 +61,7 @@ function Copy({text}: {text: string}) {
     return () => clearTimeout(reset)
   }, [label])
   return <button className="icon" title={label} aria-label={label} onClick={async () => {
-    try { await navigator.clipboard.writeText(text); setLabel('Copied') }
+    try { await navigator.clipboard.writeText(turn.image ? turn.prompt : withSources(turn)); setLabel('Copied') }
     catch { setLabel('Select text to copy') }
   }}>{label === 'Copied' ? <CheckIcon/> : <CopyIcon/>}
     {label !== 'Copy reply' && <span className="feedback" role="status">{label}</span>}</button>
@@ -151,7 +152,9 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
           <img alt="Fold" className="avatar" src="/fold.png" />
           <div className="answer">
             {t.research && <ResearchStatus turn={t} active={active === t.id}/>}
-            {t.activity && <Activity events={t.activity} running={active === t.id} failed={!!t.error}/>}
+            {t.activity && <Activity events={t.activity} running={active === t.id} failed={!!t.error} timing={t.researchTiming}/>}
+            {t.research && active === t.id && t.activity?.at(-1)?.detail &&
+              <div className="researchDetail">{t.activity.at(-1)?.detail}</div>}
             {(active === t.id || t.error) && !t.answer && (t.web || t.page) && t.sources?.[0] && <div className="sourcePreview">
               <span>{t.web?.kind === 'search' ? 'Search excerpt' : 'From the page'} · {t.sources[0].title}</span>
               <p>{t.sources[0].excerpt}</p>
@@ -163,10 +166,11 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
               <button className="outline" disabled={busy || !t.actions.some(a=>!a.completed)} onClick={()=>draftActions(t)}>Draft follow-up</button>
             </div>}
             {t.image && <ImageResult picture={t.image} turn={t} prepare={prepare}/>}
-            {!t.image && !t.actions && t.answer && <div className="markdown">
-              <Suspense fallback={t.answer}><FormattedReply answer={t.answer} sources={t.sources}
-                passages={t.projectContext?.matches} showPassage={index=>showPassage(t.id,index)}/></Suspense>
-            </div>}
+            {!t.image && !t.actions && t.answer && <Suspense fallback={<div className="markdown">{t.answer}</div>}>
+              {t.research && active !== t.id && <ResearchGuide turn={t}/>}
+              <div className="markdown"><FormattedReply answer={t.answer} sources={t.sources} research={!!t.research}
+                passages={t.projectContext?.matches} showPassage={t.projectContext ? index=>showPassage(t.id,index) : undefined}/></div>
+            </Suspense>}
             {t.projectContext && <ProjectSources turn={t}/>}
             {t.privateHistory && <div className="projectLocked"><LockKeyIcon size={16}/>Project sources hidden</div>}
             {t.sources && <Sources sources={t.sources} search={!!t.research || t.web?.kind === 'search'}
@@ -179,7 +183,7 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
             {t.error && <p className="error">{t.error}</p>}
             {t.id !== active && <div className="actions">
               {t.answer && <>
-                <Copy text={t.image ? t.prompt : withSources(t)}/>
+                <Copy turn={t}/>
                 {t.research ? <button className="reportExport" title="Download report as Markdown"
                   onClick={() => download(withSources(t), true)}><DownloadSimpleIcon/>Download report</button> :
                   !t.image && <button className="icon" title="Download Markdown" aria-label="Download Markdown"

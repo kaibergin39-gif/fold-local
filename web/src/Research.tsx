@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { BinocularsIcon, BookOpenIcon, GlobeIcon, MagnifyingGlassIcon, MinusIcon, PlusIcon } from '@phosphor-icons/react'
-import type { Budget, ResearchJob, Turn } from './client'
+import { memo, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowUpRightIcon, BinocularsIcon, BookOpenIcon, GlobeIcon, MagnifyingGlassIcon, MinusIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
+import type { Budget, ResearchJob, Source, Turn } from './client'
 import './research.css'
 
 const presets = [
@@ -79,10 +80,90 @@ export function ResearchStatus({turn, active}: {turn:Turn; active:boolean}) {
   const limit = turn.research!
   const used:Budget = turn.usage || {searches:0, pages:0}
   const heading = turn.error ? 'Research incomplete' : active ? 'Researching' :
-    turn.answer.startsWith('## Evidence digest') ? 'Research notes' : 'Research report'
+    /^## Evidence digest$/m.test(turn.answer) ? 'Research notes' : 'Research report'
   return <div className="researchStatus">
     <b><BinocularsIcon size={18}/>{heading}</b>
     <span aria-label="Budget used">{used.searches} / {limit.searches} searches
       {limit.pages > 0 ? ' · ' + used.pages + ' / ' + limit.pages + ' page reads' : ' · Snippets only'}</span>
   </div>
+}
+
+// Count distinct citations. Opened pages can include failed reads, and not
+// every result in the bibliography necessarily supports a claim in the report.
+export function reportCitations(turn:Turn) {
+  const cited = new Set<number>()
+  for (const match of turn.answer.matchAll(/\[(\d+(?:,\s*\d+)*)\]/g)) {
+    for (const id of match[1].split(',').map(Number)) if (turn.sources?.[id-1]) cited.add(id)
+  }
+  const pages = [...cited].filter(id => turn.sources![id-1].read).length
+  const snippets = cited.size - pages
+  const counts = [
+    pages && pages + (pages === 1 ? ' page' : ' pages'),
+    snippets && snippets + (snippets === 1 ? ' search excerpt' : ' search excerpts'),
+  ].filter(Boolean).join(' and ')
+  return {cited, counts}
+}
+
+export const ResearchGuide = memo(function ResearchGuide({turn}:{turn:Turn}) {
+  if (turn.error || !turn.answer) return null
+  const {counts} = reportCitations(turn)
+  const headings = [...turn.answer.matchAll(/^#{2,3}[ \t]+(.+)$/gm)].map(match=>match[1])
+  if (!counts && headings.length < 2) return null
+  function jump(index?:number) {
+    const section = document.getElementById(turn.id)
+    if (!section) return
+    let target:HTMLElement | null | undefined
+    if (index === undefined) {
+      const sources = section.querySelector<HTMLDetailsElement>('details.sources')
+      if (!sources) return
+      sources.open = true
+      target = sources.querySelector('summary')
+    } else {
+      target = section.querySelectorAll<HTMLElement>('.markdown :is(h2,h3)')[index]
+      if (target) target.tabIndex = -1
+    }
+    target?.focus({preventScroll:true})
+    target?.scrollIntoView({block:'start'})
+  }
+  return <div className="researchGuide">
+    {counts && <button title="Show sources" onClick={()=>jump()}><BookOpenIcon size={15}/>Cites {counts}</button>}
+    {headings.length >= 2 && <select aria-label="Jump to report section" value=""
+      onChange={e=>jump(Number(e.target.value))}>
+      <option disabled value="">Jump to…</option>
+      {headings.map((label,i)=><option key={i} value={i}>{label}</option>)}
+    </select>}
+  </div>
+})
+
+export type Citation = {source:Source; id:number; claim?:string}
+
+// Preview the exact text used in this run without another page request.
+export function CitationPreview({citation, close}:{citation:Citation; close:()=>void}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const {source, id, claim} = citation
+  const label = 'Source ' + id
+  useEffect(()=>{
+    dialog.current!.showModal()
+  },[])
+  return createPortal(<dialog className="citationPreview" ref={dialog} aria-label={label} onClose={close}
+    onKeyDown={event=>event.stopPropagation()}
+    onClick={event=>{if (event.target===dialog.current) dialog.current.close()}}>
+    <div className="dialogBody">
+      <div className="dialogHead">
+        <h2>{label} · {source.read ? 'Page excerpt' : 'Search excerpt'}</h2>
+        <button className="icon" aria-label="Close preview" onClick={()=>dialog.current?.close()}><XIcon/></button>
+      </div>
+      <b>{source.title}</b>
+      <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" title={source.url}>
+        {new URL(source.url).hostname}<ArrowUpRightIcon size={14}/>
+      </a>
+      {claim && claim.length <= 420 && <p className="citedClaim">{claim}</p>}
+      {!source.read && <small>Fold only saw a search excerpt. Check the original page for context.</small>}
+      <p className="citedPassage" aria-label="Selected text" tabIndex={0}>{source.writerExcerpt || source.excerpt}</p>
+      {source.writerExcerpt && <details className="passages">
+        <summary>Show more context</summary>
+        <p>{source.excerpt}</p>
+      </details>}
+    </div>
+  </dialog>,document.body)
 }
