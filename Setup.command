@@ -13,6 +13,7 @@ if [[ ! -x .tools/bin/uv ]]; then
     python3 -m pip install --disable-pip-version-check --target .tools uv==0.14.0
 fi
 .tools/bin/uv sync --frozen --python 3.12
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/browsers" .venv/bin/python -m playwright install --only-shell chromium
 (
     cd web
     npm ci --no-audit --no-fund

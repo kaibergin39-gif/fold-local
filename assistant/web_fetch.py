@@ -21,6 +21,10 @@ class RateLimited(WebError):
     """The provider returned HTTP 429."""
 
 
+class NoPageText(WebError):
+    """A successfully downloaded document had no extractable text."""
+
+
 @dataclass(frozen=True)
 class Page:
     url: str
@@ -119,10 +123,11 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
         raise WebError("Could not reach that website.")
 
 
-def _read(response: http.client.HTTPResponse, url: str, max_bytes: int | None) -> Page:
+def _read(response: http.client.HTTPResponse, url: str, max_bytes: int | None,
+          allowed: set[str] = _MIME) -> Page:
     content_type = response.getheader("Content-Type", "").lower()
     mime = content_type.partition(";")[0].strip()
-    if mime not in _MIME or len(response.headers.get_all("Content-Type", [])) != 1:
+    if mime not in allowed or len(response.headers.get_all("Content-Type", [])) != 1:
         raise WebError("Choose an HTML page or plain text document.")
     encoding = response.getheader("Content-Encoding", "identity").strip().lower()
     if encoding not in ("identity", "gzip"):
@@ -168,25 +173,35 @@ def _read(response: http.client.HTTPResponse, url: str, max_bytes: int | None) -
     return Page(url, data.decode(charset, errors="replace"), mime)
 
 
-def fetch(url: str, *, max_bytes: int | None = None) -> Page:
+def fetch(url: str, *, max_bytes: int | None = None, origin: str | None = None,
+          allowed: set[str] | None = None) -> Page:
     """One bounded GET chain. The worker supervisor separately caps total wall time."""
     if max_bytes is not None and (type(max_bytes) is not int or not 1 <= max_bytes <= _DOWNLOAD_BYTES):
         raise WebError("Invalid page size limit.")
     url = validate_url(url)
+    # Some sites negotiate a different response for a script, stylesheet or
+    # JSON feed. Use Fold's resource types, never headers from the page.
+    if allowed is None:
+        accept = "text/html, application/xhtml+xml, text/plain"
+        allowed = _MIME
+    else:
+        accept = ", ".join(sorted(allowed))
     try:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.load_verify_locations(cafile=certifi.where())
         for hop in range(_MAX_REDIRECTS + 1):
             parts = urlsplit(url)
+            if origin is not None and parts.netloc != origin:
+                raise WebError("The page tried to leave the approved site.")
             target = parts.path + ("?" + parts.query if parts.query else "")
             with closing(_PinnedHTTPS(parts.hostname, port=443, timeout=5, context=context)) as connection:
                 connection.request("GET", target, headers={
-                    "Accept": "text/html, application/xhtml+xml, text/plain",
+                    "Accept": accept,
                     "Accept-Encoding": "gzip, identity", "Connection": "close", "User-Agent": _USER_AGENT,
                 })
                 with connection.getresponse() as response:
                     if response.status == 200:
-                        return _read(response, url, max_bytes)
+                        return _read(response, url, max_bytes, allowed)
                     if response.status == 429:
                         raise RateLimited("The website is limiting requests. Please try again later.")
                     if response.status in (401, 403):

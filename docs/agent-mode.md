@@ -28,7 +28,7 @@ Each workflow starts with one input. Every branch needs a destination and every 
 | AI writer | The local model’s reply to your instructions, using the previous output as reference material. Choose up to three skills per writing step. |
 | Ask project | An answer based on matching passages from one unlocked project, with optional personal memory and skills. Check the passages under **Run history**. All project nodes share the same project and memory setting for the run. |
 | Local tool | One of the [13 local MCP tools](connectors.md). Normally the result is appended to the incoming text. **Find passages** and **Profile a CSV** can read the previous output directly and replace it with their result. |
-| Web browsing | One Mwmbl search or one public HTTPS page. Appends a cited summary and source links to the incoming text. |
+| Web browsing | One Mwmbl search or a public HTTPS starting page. Optionally render JavaScript or follow up to two relevant links. Appends a cited answer and source links to the incoming text. |
 | Deep Research | A multi-pass report with citations and source links, appended to the incoming text. Choose 1–4 searches and 0–8 page reads. |
 | Specialist | The checked result from a [Meeting, Brief or Edit workflow](workflows.md). If verification fails after revision, the run stops. |
 | Decision | The unchanged input follows **Yes** or **No**. Choose an evidence-based AI question, a case-insensitive phrase match or a numeric threshold. Ambiguity in an AI or numeric decision pauses the run for you. |
@@ -40,9 +40,27 @@ Each workflow starts with one input. Every branch needs a destination and every 
 - **Library → Web briefing** starts with a Wikipedia page about Apollo 11. Select **Public lookup** to change the URL or switch to **Search the web**. Choose **Run workflow → Approve and run**, check the public field and choose **Allow once**.
 - **Library → Deep Research report** compares MLX and Core ML. Select **Compare sources** to change the topic or the default budget of two searches and four page reads. Zero page reads uses search excerpts only. Failed attempts count toward the budget. At **Human review**, expand the sources, check for missing evidence and edit the report before continuing.
 
-Only the fixed public field guides online requests. Fold never fills it from earlier nodes, files, skills, projects or memory. Keep private details out of the field, including URL parameters. Mwmbl receives search terms and public sites receive page requests. Each lookup can follow up to four redirects. Source links open only when clicked. If a draft fails citation checks, Fold can show labeled excerpts from the same lookup. It stops if it cannot find suitable evidence.
+Only the fixed public fields guide online requests. Fold never fills them from earlier nodes, files, skills, projects or memory. Keep private details out of these fields, including URL parameters. Mwmbl receives search terms and public sites receive page requests. Each lookup can follow up to four redirects. If a draft fails citation checks, Fold can show labeled excerpts from the same lookup. It stops if it cannot find suitable evidence.
 
 If a later writer changes or drops citations, check the original online step under **Run history**. For long reports, connect Deep Research directly to review or output. A writer, specialist or project node accepts up to 24,000 incoming characters and an AI decision accepts 20,000.
+
+## Browser controls
+
+Choose **Library → Explore a site**. The sample starts at the Python documentation home page. Review the URL and goal, then choose **Allow once**. Compare the tutorial and library citations at the review step. Edit the URL and goal to reuse the workflow on another public site.
+
+The same **Page reader** is available in chat after you paste an HTTPS link. **Research** and **Deep Research** offer the browser options when you allow at least two page reads.
+
+| Reader | Web | Research |
+| --- | --- | --- |
+| Text only | Read a page without running its scripts. | Read ranked results within the approved budget. |
+| [Playwright](https://github.com/microsoft/playwright-python) | Render a single public page in temporary Chromium. | Retry unreadable text or a JavaScript placeholder when another page read is available. |
+| [Agent Browser](https://github.com/vercel-labs/agent-browser) | Render the starting page. Inspect accessible link names and destinations and follow up to two matches. | Use the public topic to select links from ranked results. Each attempted page, including linked pages, spends one read. |
+
+**Follow links** ranks labels and URL paths locally against your public goal. Use specific words such as “warranty” and “returns”. Fold stops early if it finds no matching links. It can follow ordinary links but cannot operate buttons, fill forms or log in. A single site may supply several pages. Check source independence before relying on a comparison.
+
+Each rendered page uses a fresh profile. Fold connects Agent Browser only to the temporary local tab. Chromium runs offline while Fold’s HTTPS worker fetches the page and up to 24 extra same-origin scripts, styles or data requests. These requests are separate from the page count. The worker checks public addresses and the original HTTPS host on every hop, including up to four redirects per request. It sends GET requests without browser cookies or credentials. Sites see your IP and requested URLs. Pages that depend on third-party domains or login can be incomplete.
+
+Browser sessions run one at a time. A failed research session consumes its reserved page allowance. A successful one returns unused reads. Choose **Stop** to interrupt a run. Templates remember reader settings and the public goal. Approval lasts for one run only. Choose **Text only** on every online node to schedule a workflow. Search **Activity log** for “Playwright” or “Agent Browser” to find runs with that reader selected.
 
 ## Other examples
 

@@ -40,6 +40,25 @@ Set `FOLD_TEST_VOICE=1` for the installed Whisper tests. The browser suite has a
 
 ## Checking live research
 
+To check the browser integrations on an idle Mac, run `(cd web && FOLD_TEST_BROWSER=1 npm test -- browser-live.spec.ts)`. This opens public pages on Quotes to Scrape and Python’s documentation site through Fold and checks the local model’s citations. The regular Python suite also exercises a fictional supplier site with real Chromium and Agent Browser and an in-memory network reader.
+
+### Browser examples
+
+These are individual development checks from 29 December 2026 on a 16 GB M4. The sites and search results can change. Try these with [the page reader](agent-mode.md#browser-controls).
+
+| Starting page or topic | Task | Observed result |
+| --- | --- | --- |
+| [Quotes to Scrape](https://quotes.toscrape.com/js/) | Render a JavaScript collection. | The text reader returned 23 characters. Playwright returned 1,499 characters including the first author’s name. |
+| [Python documentation](https://docs.python.org/3/) | Run **Explore a site** from the workflow library. | Agent Browser selected the [tutorial](https://docs.python.org/3/tutorial/index.html) and [library reference](https://docs.python.org/3/library/index.html). Fold paused for review with both links and finished after approval. |
+| [Books to Scrape](https://books.toscrape.com/) | Follow links for “travel and mystery”. Ask for the counts and an example price in each category. | Fold cited the two catalogue pages separately. The counts (11 and 32) and prices (£45.17 and £47.82) matched the demo pages. |
+| [GOV.UK](https://www.gov.uk/browse/working) | Find holidays and working hours. | The reader found the contract and working hours page and the UK bank holidays page. |
+| Python lists and tuples | Deep Research with one search and three reads. | The report finished in 117 seconds. All three pages came from the same site, so Fold flagged limited evidence. |
+| Apollo 11 landing and return | Deep Research with two searches and four reads. | The first comparison used two BBC pages. With the same four excerpts, the revised writer finished in 148 seconds, cited all four pages in roughly 810 words, and compared [NPR’s account of the tracking problem](https://www.npr.org/2019/07/19/743076259/how-a-10-year-old-boy-helped-apollo-11-return-to-earth) with [the BBC’s mission timeline](https://www.bbc.co.uk/newsround/48789792). |
+
+These checks cover navigation and selected facts. Review the cited passages for other claims. Multiple pages can share a publisher or describe the same underlying source.
+
+### Research benchmarks
+
 Fold can plan simple queries and rank direct matches without a model call. It can read two different sites at once. Attempts still count against the approved budget, including failed pages. Only selected evidence goes to the local writer. Fold checks each claim against its cited passages and can omit a failed secondary finding while keeping the supported report. A rejected draft or a stalled writer can still produce labeled research notes.
 
 For **Short report**, the local writing step starts with a 135-second deadline. If the first draft needs correction, **Revising report** appears and Fold makes one more local attempt with the same evidence. It can extend the writing deadline by up to 40 seconds for that correction. Planning and browsing take additional time. You can stop the run at any point.

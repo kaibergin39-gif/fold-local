@@ -82,6 +82,21 @@ class WebFetchTests(unittest.TestCase):
         self.assertNotIn(b"fragment", request)
         self.assertNotIn(b"Authorization", request)
 
+    def test_browser_resources_negotiate_only_the_allowed_types_on_each_hop(self):
+        for mime, allowed in [
+                ("text/css", {"text/css"}),
+                ("text/javascript", {"application/javascript", "text/javascript"}),
+                ("application/json", {"application/json", "text/plain", "text/html", "application/xhtml+xml"})]:
+            with self.subTest(mime=mime):
+                self.wire.sendall.reset_mock()
+                self.wire.makefile.side_effect = [
+                    response("Location: /asset", status=302), response("Content-Type: " + mime)]
+                page = fetch("https://example.org/start", origin="example.org", allowed=allowed)
+                self.assertEqual(page.mime, mime)
+                self.assertEqual(self.wire.sendall.call_count, 2)
+                for call in self.wire.sendall.call_args_list:
+                    self.assertIn(("Accept: " + ", ".join(sorted(allowed)) + "\r\n").encode(), call.args[0])
+
     def test_redirects_resolve_again_without_forwarding_state(self):
         self.wire.makefile.side_effect = [
             response("Location: ../public\r\nSet-Cookie: token=private", status=302),

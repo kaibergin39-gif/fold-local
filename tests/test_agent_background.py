@@ -82,6 +82,8 @@ class SchemaTests(unittest.TestCase):
 
     def test_reject_unsafe_or_unusable_nodes_before_scheduling(self):
         for item in (step("research", "https://example.com/"), step("research", "Ocean", pages=9),
+                     step("research", "Ocean", browser="render"),
+                     step("web", "https://example.org/", webMode="page", browser="navigate", focus="terms"),
                      step("research", "Ocean", searches=0), step("web", "x" * 301),
                      step("web", "https://127.0.0.1/private", webMode="page"),
                      step("web", "http://example.com", webMode="page"),

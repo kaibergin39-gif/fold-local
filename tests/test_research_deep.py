@@ -15,7 +15,8 @@ from pydantic_ai.models import override_allow_model_requests
 from pydantic_ai.models.function import FunctionModel
 
 from assistant.research import research
-from assistant.research_deep import Conclusion, Outline, Section, _checked, _evidence, _headings, _passages, _size, writing_pool
+from assistant.research_deep import (Conclusion, Outline, Section, _checked, _compares_sources,
+                                     _comparison_evidence, _evidence, _headings, _passages, _size, writing_pool)
 from assistant.research_report import select_passages
 from assistant.research_sources import Evidence, ResearchRequest
 from assistant.web_lookup import WebSource
@@ -51,6 +52,27 @@ END = {"comparison": "Ferries do not accept advance reservations. [1] Trains pro
 
 
 class DeepEvidenceTests(TestCase):
+    def test_comparison_keeps_the_most_relevant_page_per_site_and_its_original_id(self):
+        pages = {
+            1: {"site": "rail.example", "excerpt": "A long overview of several different ticket types."},
+            3: {"site": "rail.example", "excerpt": "Winter timetables for the regional trains."},
+            4: {"site": "harbor.example", "excerpt": "Winter ferry timetables."},
+            6: {"site": "rail.example", "excerpt": "Ticket refunds and exchanges."},
+        }
+        selected = _comparison_evidence("Winter timetables", pages, [])
+        self.assertEqual(selected, {3: pages[3], 4: pages[4]})
+        self.assertEqual(_comparison_evidence(TOPIC, pages, TARGETS), pages)
+        del pages[4]
+        self.assertEqual(_comparison_evidence("Winter timetables", pages, []), pages)
+
+    def test_comparisons_use_different_sites_when_available(self):
+        pages = {1: {"site": "rail.example"}, 2: {"site": "rail.example"}}
+        self.assertTrue(_compares_sources("Two pages from the same operator. [1] [2]", pages))
+        pages[3] = {"site": "harbor.example"}
+        self.assertFalse(_compares_sources("Only the rail operator. [1] [2]", pages))
+        self.assertTrue(_compares_sources("Both operators. [1] [3]", pages))
+        self.assertFalse(_compares_sources("Invented reference. [1] [9]", pages))
+
     def test_structured_sources_are_required_on_every_field(self):
         paragraph = {"text": "Trains offer a quiet carriage for commuters.", "ids": [2]}
         valid = Section(paragraphs=[paragraph])

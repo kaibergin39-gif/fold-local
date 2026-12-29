@@ -24,6 +24,7 @@ export type Usage={
   action:Action;intent?:Intent;project?:boolean;memory?:boolean;skills?:number;attachment?:boolean
   think?:boolean;approval?:'once'|'remember'|'granted'|'deny'|'scheduled'|'run'|''
   kinds?:Kind[];tools?:Tool[];searches?:number;pages?:number
+  browser?:'render'|'navigate'
 }
 export type Entry=Usage & {id:string;status:Status;seconds:number;created:number;label?:string}
 type Access={headers:()=>Record<string,string>;expire:(sent:Record<string,string>)=>void}
@@ -171,7 +172,7 @@ export function chatUsage(t:Turn,think:boolean):Usage {
     t.web?t.web.kind==='page'?'web_page':'web_search':t.page?'web_followup':t.mode
   return {action,intent:t.mode==='actions'?'extract':intentFor(t.prompt),think,
     attachment:!!(t.file||t.options?.reference),skills:t.skills?.length||0,project:!!t.project,memory:!!t.project?.memory,
-    approval:t.web||t.research?'once':''}
+    browser:t.web?.browser??t.research?.browser,approval:t.web||t.research?'once':''}
 }
 export function trackAgent(graph:Graph,memory=false,name='') {
   const usage:Usage={action:'agent',kinds:[],tools:[],approval:'run'}
@@ -186,6 +187,7 @@ export function trackAgent(graph:Graph,memory=false,name='') {
       if (s.kind==='tool') usage.tools!.push(s.tool)
       if (s.kind==='tool'||s.kind==='web'||s.kind==='research') usage.approval='once'
       if ((s.kind==='web'||s.kind==='research') && row.usage) {
+        if (s.browser && usage.browser!=='navigate') usage.browser=s.browser
         usage.searches=(usage.searches||0)+row.usage.searches
         usage.pages=(usage.pages||0)+row.usage.pages
       }
@@ -217,6 +219,7 @@ export function describeActivity(row:Entry,labels:Record<Kind,string>,tools:Reco
     agent?agent+' node'+(agent===1?'':'s'):'',row.approval?approvals[row.approval]:'',
     row.searches?row.searches+' search'+(row.searches===1?'':'es'):'',
     row.pages?row.pages+' page'+(row.pages===1?'':'s'):'',
+    row.browser==='navigate'?'Playwright + Agent Browser':row.browser==='render'?'Playwright':'',
     row.tools?.length?row.tools.length+' tool'+(row.tools.length===1?'':'s'):'',
     ...new Set(row.tools?.map(id=>tools[id].title))].filter(Boolean)
   const route=row.kinds?.map(k=>labels[k]).join(' → ')

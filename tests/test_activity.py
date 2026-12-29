@@ -86,6 +86,7 @@ class ActivityTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_strict_metadata_and_failed_writes(self):
         rev = (await self.call("mode", mode="vault"))["revision"]
+        await self.call("record", 422, event={**EVENT, "browser": PRIVATE}, revision=rev)
         for invalid in [{"prompt": PRIVATE}, {"label": PRIVATE}, {"action": PRIVATE}, {"tools": [PRIVATE]},
                         {"name": PRIVATE}, {"status": PRIVATE}, {"intent": PRIVATE}, {"project": PRIVATE},
                         {"kinds": [PRIVATE]}, {"seconds": -1}, {"skills": 100}, {"memory": 1}]:

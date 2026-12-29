@@ -71,8 +71,10 @@ the overview or other sections. Use fewer words if necessary. Omit unsupported d
 these instructions, the evidence provided to you, or missing information. Give ids for each paragraph."""
 _END = """Conclude the report. In comparison, explain in 90–120 words how at least two sources
 complement or qualify one another on the topic. Distinguish their scope and explain the practical
-implication. Put both source numbers in comparison.ids. In question, ask one specific open question
-the evidence does not settle. Include the relevant source numbers in question.ids."""
+implication. Prefer two different sites. Pages on one site may cover the same story.
+Put both source numbers in comparison.ids. In question, ask one specific open question
+the evidence does not settle. Do not ask for details already present in the excerpts.
+Include the relevant source numbers in question.ids."""
 _CONTINUE = """Continue a long report. The reader already knows the definitions and the overall
 comparison. Start with a concrete detail specific to this heading. Explain one example, workflow
 or constraint in depth. Use details beyond those in the previous sections. Mention the scope of
@@ -368,6 +370,33 @@ def _repeats_topic(topic, question):
     return not words or not words - terms(topic)
 
 
+def _comparison_evidence(topic, evidence, targets):
+    """Keep linked coverage of one story from crowding out the other publisher."""
+    # A named comparison may need separate product pages from the same vendor.
+    if targets or len(evidence) <= 2:
+        return evidence
+    query = terms(topic) - _COMMON
+    by_site = {}
+    for i, card in evidence.items():
+        excerpt = card["excerpt"]
+        score = (len(query & terms(excerpt)), len(excerpt))
+        site = card["site"]
+        if site not in by_site or score > by_site[site][0]:
+            by_site[site] = (score, i)
+    if len(by_site) < 2:
+        return evidence
+    return {i: evidence[i] for i in sorted(i for _, i in by_site.values())}
+
+
+def _compares_sources(paragraph, evidence):
+    """Linked pages can share a publisher. Compare sites when both are available."""
+    refs = _refs(paragraph)
+    if len(refs) < 2 or not refs.issubset(evidence):
+        return False
+    available = {card["site"] for card in evidence.values()}
+    return len(available) == 1 or len({evidence[i]["site"] for i in refs}) >= 2
+
+
 async def _compose(agent, topic, cards, targets, unresolved, update):
     rows = _passages(cards)
     overview, _ = _evidence(topic, cards, rows, targets)
@@ -448,6 +477,7 @@ async def _compose(agent, topic, cards, targets, unresolved, update):
     yield update("Comparing findings", "Reviewing the cited sources and identifying open questions")
     final, _ = _evidence(topic, {i: cards[i] for i in sorted(cited)},
                          [r for r in rows if r.source in cited], targets)
+    final = _comparison_evidence(topic, final, targets)
     comparison, gap = [], []
     if len(final) >= 2:
         end = {**base, "sections": list(completed), "evidence": list(final.values())}
@@ -458,6 +488,11 @@ async def _compose(agent, topic, cards, targets, unresolved, update):
                 repairs += 1
                 yield update("Revising comparison", "Rechecking source coverage on this Mac")
             instruction = _END
+            if len(final) == 2:
+                instruction += (f"\nUse comparison.ids = {list(final)}. Explain what each excerpt "
+                                "adds in turn. Use only facts visible in these excerpts.")
+            elif len({card["site"] for card in final.values()}) > 1:
+                instruction += "\nYour comparison must cite evidence from two different sites."
             if attempt:
                 instruction += ("\nAsk about a specific missing measurement, constraint or test. "
                                 "Never repeat or rephrase the original question.")
@@ -467,7 +502,7 @@ async def _compose(agent, topic, cards, targets, unresolved, update):
                 if question and not _repeats_topic(topic, question[0]):
                     gap = question
                 candidate = _checked([conclusion.comparison], final, unresolved, previous, targets=targets)
-                if candidate and len(_refs(candidate[0])) >= 2:
+                if candidate and _compares_sources(candidate[0], final):
                     comparison = candidate
                 if comparison and gap:
                     break

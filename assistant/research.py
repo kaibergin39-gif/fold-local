@@ -18,7 +18,7 @@ from .research_deep import deep_report, writing_pool
 from .research_evidence import writer_cards
 from .research_report import select_passages, write_report
 from .research_sources import ResearchRequest, ResearchSources, valid_query
-from .web_fetch import RateLimited, WebError
+from .web_fetch import NoPageText, RateLimited, WebError
 
 # Only this first step may produce text that leaves the device. It sees neither
 # chat history nor search results. Later decisions use bounded identifiers.
@@ -425,6 +425,8 @@ def source_cards(sources, passages, selected):
     for i, source in enumerate(sources, 1):
         card = {"url": source.url, "title": source.title, "read": source.read,
                 "excerpt": passages[i]["excerpt"]}
+        if source.browser != "static":
+            card["browser"] = source.browser
         if i in selected and selected[i]["excerpt"] != card["excerpt"]:
             card["writerExcerpt"] = selected[i]["excerpt"]
         results.append(card)
@@ -486,8 +488,8 @@ async def research(agent: Agent, job: ResearchRequest):
             yield packet(error="No usable search results. Check the activity, then try a broader topic.")
             return
 
-        # Page text never goes to the planner. Selection comes from search hits
-        # only, and the worker independently checks every address and redirect.
+        # Page text never goes to the planner. Only the approved topic guides
+        # optional same-origin traversal from a ranked search result.
         while store.pages_used < job.pages:
             indices, hosts = [], set()
             unread = set(store.unread())
@@ -501,14 +503,43 @@ async def research(agent: Agent, job: ResearchRequest):
                     break
                 indices.append(index)
                 hosts.add(host(item))
+                if job.browser == "navigate":
+                    break
                 number = store.pages_used + len(indices)
                 yield update(f"Page {number} of {job.pages}", host(item) + " · " + item.title, page=len(indices))
-                if number == job.pages or len(indices) == 2:
+                # Keep the normal paired reads when the budget can cover
+                # both static pages and both possible retries.
+                if (number == job.pages or len(indices) == 2
+                        or (job.browser == "render" and job.pages - store.pages_used < 4)):
                     break
             if not indices:
                 break
-            for exc in await store.read_pages(indices):
-                yield update("Page unavailable", str(exc))
+            if job.browser != "navigate":
+                for exc in await store.read_pages(indices):
+                    if (isinstance(exc, NoPageText) and job.browser == "render"
+                            and store.pages_used < job.pages):
+                        continue
+                    yield update("Page unavailable", str(exc))
+                indices = [i for i in indices if store.can_render(i)]
+            for index in indices:
+                remaining = job.pages - store.pages_used
+                extra = 0
+                if job.browser == "navigate":
+                    extra = min(2, remaining - 1)
+                    if any(i != index and i in unread for i in ranking):
+                        # Share larger budgets between at least two results.
+                        extra = min(extra, max(1, remaining // 2 - 1))
+                site = host(store.sources[index - 1])
+                if extra:
+                    yield update("Navigating with Agent Browser", f"{site} · up to {extra + 1} pages", page=1)
+                else:
+                    yield update("Rendering with Playwright", f"{site} · one page read", page=1)
+                try:
+                    await store.browse(index, extra_pages=extra)
+                except WebError as exc:
+                    yield update("Page unavailable", str(exc))
+                else:
+                    yield update("Browser finished", f"{store.pages_used} of {job.pages} page reads used")
             ranking = _cover(store, ranking, targets)
 
         # A full page can omit a detail from its search snippet. Recheck the

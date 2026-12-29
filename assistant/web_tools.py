@@ -10,7 +10,7 @@ from pydantic_ai import ModelRetry, ToolReturn
 
 from .claims import contradiction, project_conflict, unsupported_figures
 from .passages import select_excerpt, terms
-from .web_lookup import MAX_PAGE_TEXT, WebRequest, WebSource, run_lookup
+from .web_lookup import MAX_PAGE_TEXT, WebRequest, WebSource, run_browser, run_lookup
 
 
 def prepare_web_lookup(value: Annotated[str, Field(min_length=1, max_length=8192)]) -> ToolReturn:
@@ -80,13 +80,14 @@ If the excerpts are insufficient point to what to open or check next. Never inve
 
 class WebEvidence:
     def __init__(self, sources: list[WebSource] | list[PageContext], *, search: bool, question: str,
-                 budget: int, fragment: str = ""):
+                 budget: int, fragment: str = "", attempts: int = 0):
         self.search = search
+        self.attempts = attempts
         self.sources = sources
         self.records = []
         for i, source in enumerate(sources, 1):
             passage = source.text if search else select_excerpt(
-                question + " " + fragment, source.text, budget, keep_lead=True)
+                question + " " + fragment, source.text, budget // len(sources), keep_lead=True)
             kind = "search snippet" if search else (
                 "description only" if source.text.startswith("Page description (metadata only)") else "page passages")
             self.records.append({"id": i, "title": source.title, "kind": kind,
@@ -96,12 +97,15 @@ class WebEvidence:
     async def lookup(cls, job: WebRequest, question: str, budget: int):
         # The approved request already specifies both the operation and its
         # complete argument. Run it once before asking the model for any text.
-        hits = await run_lookup(job)
+        if job.browser == "static":
+            hits, attempts = await run_lookup(job), 0
+        else:
+            hits, attempts = await run_browser(job)
         fragment = unquote(urlsplit(job.value).fragment).replace("_", " ") if job.kind == "page" else ""
         # URL slugs often repeat the article title, swamping the real
         # question with irrelevant matches to the subject's name.
         return cls(hits, search=job.kind == "search", question=question.replace(job.value, ""),
-                   budget=budget, fragment=fragment)
+                   budget=budget, fragment=fragment + " " + job.focus, attempts=attempts)
 
     def prompt(self, user: str, job: WebRequest | None) -> str:
         data = {"evidence": self.records}
@@ -109,6 +113,10 @@ class WebEvidence:
             data["search"] = job.value
         elif job:
             user = user.replace(job.value, "this page")
+            if job.focus:
+                user += "\nNavigation goal: " + job.focus
+                if len(self.records) == 1:
+                    user += "\nOnly the starting page was read. State any missing details."
         if self.search:
             # Keep source references close to the question. Small models
             # sometimes skip instructions given before long retrieved text.
@@ -120,7 +128,9 @@ class WebEvidence:
         # The UI receives the actual evidence used, plus an in-memory copy
         # of the article for local follow-up questions. Never proxy resources.
         return [{"url": s.url, "title": s.title, "excerpt": r["passages"],
-                 **({} if self.search else {"pageText": s.text, "read": True})}
+                 **({"browser": s.browser} if s.browser != "static" else {}),
+                 **({} if self.search else {"read": True}),
+                 **({"pageText": s.text} if not self.search and len(self.sources) == 1 else {})}
                 for s, r in zip(self.sources, self.records) if isinstance(s, WebSource)]
 
 
@@ -143,7 +153,7 @@ def _unique_bullets(value: str) -> str:
 def check_answer(answer: str, evidence: WebEvidence) -> tuple[str, str | None]:
     """Catch incorrect source numbers and conspicuous unsupported figures.
 
-    A single page has one unambiguous source. Multiple search results require
+    A single page has one unambiguous source. Multiple sources require
     explicit attribution by the model. This cannot prove a claim is true.
     """
     sources = {r["id"]: r["title"] + "\n" + r["passages"] for r in evidence.records}
@@ -201,7 +211,22 @@ def page_excerpts(evidence: WebEvidence, question: str) -> str:
     Work exclusively from the same displayed passages. Never quote a search snippet
     as article text, join two fragments across a gap, or create links from page text.
     """
-    if evidence.search or len(evidence.records) != 1 or evidence.records[0]["kind"] != "page passages":
+    if evidence.search:
+        return ""
+    if len(evidence.records) > 1:
+        # A failed synthesis must not collapse multiple pages into citation [1].
+        lines = []
+        for record in evidence.records:
+            for passage in record["passages"].split("[…]"):
+                line = next((s.strip() for s in passage.splitlines() if 40 <= len(s.strip()) <= 340
+                             and not re.search(r"https?://|www\.|\]\(|<[^>]+>|\[\d|[\x00-\x1f]", s, re.I)
+                             and terms(s) & terms(question)), None)
+                if line:
+                    safe = re.sub(r"([\\*_<>\x60~\[\]#|])", r"\\\1", line)
+                    lines.append(f"> {safe} [{record['id']}]")
+                    break
+        return "\n\n".join(["I could verify these passages from the pages I read.", *lines]) if lines else ""
+    if evidence.records[0]["kind"] != "page passages":
         return ""
     record = evidence.records[0]
     question = re.sub(r"https?://\S+", "", question)

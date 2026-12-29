@@ -15,7 +15,7 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 | [Skills](docs/skills.md) | Choose from 15 [Superpowers](docs/superpowers/README.md) skills or import your own. Save defaults across local chats and override them in individual conversations. |
 | [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export CSV, save selected tasks in an encrypted project, set reminders and draft follow-ups. |
 | [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open citations to check the original text. |
-| [Web and research](docs/previews/research-report.png) | Search or read a public page. Choose a [short report](docs/research-example.md) or [Deep Research](docs/quality.md#deep-research), approve a browsing budget, inspect citations and export Markdown. |
+| [Web and research](docs/previews/research-report.png) | Search, render JavaScript with Playwright or follow relevant links with Agent Browser. Approve a budget for a [short report](docs/research-example.md) or [Deep Research](docs/quality.md#deep-research), inspect citations and export Markdown. |
 | [Agent mode](docs/agent-mode.md) | Connect local models, MCP tools, projects and skills with web browsing, Deep Research, decisions and human review. |
 | [Agent Inbox](docs/agent-mode.md#schedule-a-workflow) | Schedule a workflow, review pending requests and search results from background runs. |
 | [Activity log](docs/agent-mode.md#activity-log) | Search by action, tool, date or outcome. Keep activity in this tab or enable encrypted history. |
@@ -49,7 +49,7 @@ cd fold-local
 ./"Start Fold.command"
 ```
 
-Fold opens at [127.0.0.1:8765](http://127.0.0.1:8765/). Keep Terminal open and wait for the green dot.
+Fold opens at [127.0.0.1:8765](http://127.0.0.1:8765/). Keep Terminal open and wait for the green dot. After updating an existing install, stop Fold, run **Setup.command** to install the browser tools and restart Fold.
 
 For voice or images, double-click **Install Voice.command** or **Install Images.command** in the project folder. The image installer asks you to review the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md) before downloading.
 
@@ -60,6 +60,7 @@ Double-click **Stop Fold.command** to shut down Fold. Next time, double-click **
 1. Choose **Try a meeting** and press **Return**. For your own notes, choose **Action items** and paste or attach them.
 2. Check the source quotes and choose **Review & save tasks**. Reopen them under **Projects → Actions** and choose **Draft follow-up**.
 3. To reuse files and preferences across chats, choose **Project**, create an encrypted vault and add a file or memory. Select **Use project in chat**. You can switch **Personal memory** off independently.
+4. Choose **Web**, paste a public HTTPS link and open [Page reader](docs/previews/browser-reader.png). **Text only** is the default. **Render** runs JavaScript. **Follow links** uses your public goal to read up to two additional pages on the same origin. [Browser controls and limits](docs/agent-mode.md#browser-controls)
 
 ## Agent mode
 
@@ -67,7 +68,7 @@ Open **Agent mode** in the sidebar and choose **Run workflow → Approve and run
 
 [![Fold’s node editor showing meeting notes branching into a follow-up email or a recap](docs/previews/agent-mode.png)](docs/previews/agent-mode.png)
 
-Choose **Library → Web briefing** to summarize a public page, or **Deep Research report** to compare sources and review a cited draft. Edit the online node and approve its request when prompted. Only the public field guides online requests. Files and earlier steps stay on your Mac.
+Choose **Library → Explore a site** to try Agent Browser on Python documentation, **Web briefing** to summarize one page, or **Deep Research report** to compare sources. Approve each public request when prompted. Files and earlier steps stay on your Mac.
 
 **Save** encrypts a reusable template without run inputs or approvals. **Schedule** saves a separate encrypted copy with the inputs. Keep Fold running on an awake Mac with the vault unlocked. Open **Agent Inbox** for decisions, approvals and results. See the [node editor guide](docs/agent-mode.md).
 
@@ -109,7 +110,7 @@ Fold includes three local Model Context Protocol (MCP) servers. Try **“Compare
 
 **Save important chats to a project before refreshing or closing the tab.** Unsaved chats disappear. Keep your vault passphrase safe. Fold has no password recovery.
 
-Model inference stays on your Mac. When you approve **Web** or **Research**, Fold sends queries to Mwmbl or requests pages from public websites. Keep private details out of the web field and research topic. Fold excludes project context from these requests. A schedule can repeat its fixed public requests without prompting if you explicitly approve that access.
+Model inference stays on your Mac. Approved **Web** or **Research** requests can send queries to Mwmbl and fetch public pages. Keep private details out of URLs, goals and research topics. Browser modes use temporary profiles and can load same-origin scripts, styles and data. Scheduled workflows support text-only web requests and can repeat them with your explicit approval.
 
 Optional [Crossref and GitHub lookups](docs/connectors.md#optional-apps) also use the internet. Those services see your IP address and the identifiers or search terms you approve.
 

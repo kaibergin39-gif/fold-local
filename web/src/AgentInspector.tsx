@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDownIcon, ArrowUpRightIcon, CheckIcon, CopyIcon, DownloadSimpleIcon, LockSimpleIcon, PaperclipIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { canLink, firstStep, labels, path, ports, type Step, type Graph, type Port } from './agentGraph'
-import { onlineIssue, onlineLabel, type WebReference } from './agentOnline'
+import { onlineIssue, onlineLabel, referenceLabel, type WebReference } from './agentOnline'
+import { BrowserPicker } from './BrowserOptions'
 import { type Inputs, type Pause, type Trace } from './agentRun'
 import { type ProjectChoices } from './projectApi'
 import { type Skill } from './skillApi'
@@ -21,7 +22,7 @@ function OnlineFields({step:s,patch}:Pick<Props,'step'|'patch'>) {
   const issue=onlineIssue(s)
   return <>
     {!deep && <label className="agField">Browse by
-      <select value={s.webMode??'search'} onChange={e=>patch({webMode:e.target.value as Step['webMode'],prompt:''})}>
+      <select value={s.webMode??'search'} onChange={e=>patch({webMode:e.target.value as Step['webMode'],prompt:'',browser:undefined,focus:undefined})}>
         <option value="search">Search the web</option><option value="page">Read a page</option>
       </select>
     </label>}
@@ -37,11 +38,13 @@ function OnlineFields({step:s,patch}:Pick<Props,'step'|'patch'>) {
         </select>
       </label>
       <label className="agField">Page reads
-        <select value={s.pages??4} onChange={e=>patch({pages:Number(e.target.value)})}>
+        <select value={s.pages??4} onChange={e=>patch({pages:Number(e.target.value),browser:Number(e.target.value)<2?undefined:s.browser})}>
           {[0,1,2,3,4,5,6,7,8].map(n=><option key={n}>{n}</option>)}
         </select>
       </label>
     </div>}
+    {(deep || page) && <BrowserPicker value={s} pages={deep?s.pages??4:undefined} change={patch}/>}
+    {s.browser && <small>Run in the editor for one-time approval. Choose Text only to schedule this workflow.</small>}
     {s.prompt && issue && <small role="alert">{issue}</small>}
     <small>{deep?'Fold sends searches based on this topic to Mwmbl. '+(s.pages===0?'It uses search excerpts only.':'It reads selected pages within these limits.'):
       page?'Fold opens this address, including any query parameters.':'Fold sends these keywords to Mwmbl and uses search excerpts.'}</small>
@@ -187,7 +190,8 @@ export function Permissions({graph,inputs}:{graph:Graph;inputs:Inputs}) {
     {used.length>0 && <><b>Selected skills</b><small>{used.map(s=>s.name).join(' · ')}</small></>}
     {local.length>0 && <><b>Local MCP tools</b><small>{local.map(s=>tools[s.tool].title).join(' · ')}</small><small>You’ll review the exact inputs before each call.</small></>}
     {online.length>0 && <><b>Public requests</b><small>Fold asks for separate approval at each online step. Earlier steps, files and project data stay on this Mac.</small>
-      {online.map(s=><div key={s.id}><b>{onlineLabel(s)}</b><p>{s.prompt.trim()}</p></div>)}</>}
+      {online.map(s=><div key={s.id}><b>{onlineLabel(s)}</b><p>{s.prompt.trim()}</p>
+        {s.focus && <p>Public goal · {s.focus.trim()}</p>}</div>)}</>}
     <details><summary>Review all nodes</summary>
       {graph.steps.map(s=><p key={s.id}><b>{s.title} · {labels[s.kind]}</b>{s.prompt || (s.kind==='start'?inputs.source:'')}</p>)}
     </details>
@@ -198,7 +202,7 @@ function References({sources,name}:{sources:WebReference[];name?:string}) {
     <summary>{name && name+' · '}{sources.length} {sources.length===1?'source':'sources'}</summary>
     {sources.map((s,i)=><div key={i}>
       <a href={s.url} target="_blank" rel="noopener noreferrer nofollow">[{i+1}] {s.title||s.url} <ArrowUpRightIcon size={13}/></a>
-      <small>{new URL(s.url).hostname} · {s.read?'Page read':'Search excerpt'}</small>
+      <small>{new URL(s.url).hostname} · {referenceLabel(s)}</small>
       {s.excerpt && <p>{s.excerpt}</p>}
     </div>)}
   </details>

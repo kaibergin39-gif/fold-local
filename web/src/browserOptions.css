@@ -1,0 +1,39 @@
+.browserPicker { display: grid; min-width: 0; gap: 7px; margin: 11px 1px 0 }
+.navigationNote { font-size: 13px; color: var(--muted); line-height: 1.45; margin: 12px 0 0 }
+.browserPicker .browserMethod, .browserPicker .browserFocus {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  min-width: 0; color: var(--text); font-size: 13px; font-weight: 530;
+}
+.browserPicker .browserMethod span { margin-right: auto }
+.browserPicker .browserMethod select, .browserPicker .browserFocus input {
+  font: inherit; font-weight: 450; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--outline); border-radius: 9px; padding: 6px 8px; max-width: 100%; min-width: 0;
+}
+.browserPicker .browserMethod select { cursor: pointer }
+.browserPicker .browserMethod select:disabled { opacity: .6; cursor: default }
+.browserPicker .browserFocus input { flex: 1 1 175px; padding: 8px 10px }
+.browserPicker .browserFocus input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--tint) }
+.browserPicker small { color: var(--muted); line-height: 1.45; font-size: 12.5px; font-weight: 410 }
+.webField .browserPicker { margin-inline: 5px }
+.agFields .browserPicker { margin: 0 }
+.agFields .browserPicker :is(select,input) { width: 100% }
+.browserAddress {
+  overflow-wrap: anywhere; display: grid; gap: 4px; background: var(--tint); padding: 13px;
+  max-height: 30dvh; overflow-y: auto; line-height: 1.45; border-radius: 10px; font-size: 14px;
+}
+.browserAddress b:not(:first-child) { margin-top: 6px }
+.browserApproval .approve {
+  background: var(--blue); color: white; font-weight: 520; min-height: 37px; border-radius: 10px; padding: 0 16px;
+}
+.browserApproval .approve:disabled { opacity: .5 }
+.browserApproval .approve:hover:not(:disabled) { background: #204ebe }
+.researchApproval.browserBudget .limitHead { margin: 12px 0 7px }
+.researchApproval.browserBudget .researchDisclosure { margin-top: 9px }
+.researchApproval.browserBudget .confirm { margin-top: 11px }
+@media (max-width: 520px) {
+  .browserPicker .browserFocus input { font-size: 16px }
+  .webField .browserPicker .browserMethod select { flex: 1 1 204px; padding-inline: 4px }
+  .researchApproval.browserBudget .researchLimit { padding-block: 5px }
+  .researchApproval.browserBudget .browserPicker { margin-top: 7px }
+  .researchApproval.browserBudget .researchDisclosure { padding-block: 7px }
+}

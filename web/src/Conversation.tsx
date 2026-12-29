@@ -7,6 +7,7 @@ import { incompleteReport, ResearchGuide, ResearchStatus } from './Research'
 import { ActionItems, type ActionItem } from './ActionItems'
 import { Activity, ImageResult, Preview, type Prepare } from './Pictures'
 import { MissingArticle, Sources, withSources, type ReviewWeb } from './Web'
+import { browserLabel, navigationNote } from './BrowserOptions'
 
 const loadReply = () => import('./FormattedReply')
 // A draft keystroke should not reparse every previous report.
@@ -147,7 +148,8 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
             <span className="truncate">{s.name}</span></span>)}
           {t.page && <span className="file"><FileTextIcon size={17}/>Local copy <span className="truncate">{t.page.title}</span></span>}
           {t.web && <button className="file webInput" onClick={() => reviewWeb(t.web!.value,t.prompt)}
-            title={'Review again · ' + t.web.value}><GlobeIcon size={16}/><span className="truncate">{t.web.value}</span></button>}
+            title={'Review again · ' + t.web.value}><GlobeIcon size={16}/><span className="truncate">
+              {t.web.browser && browserLabel(t.web.browser)+' · '}{t.web.value}</span></button>}
           <div className="bubble">{t.web?.kind === 'page' ? t.prompt.replace(t.web.value, 'this page') : t.prompt}</div>
         </div>
         <div className="response">
@@ -178,6 +180,8 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
             {t.projectContext && <ProjectSources turn={t}/>}
             {(t.privateHistory || usesSavedSkill(t)) && <div className="projectLocked"><LockKeyIcon size={16}/>
               {t.skillRemoved || usesSavedSkill(t) ? 'Excluded from follow-up context' : 'Project sources hidden'}</div>}
+            {t.web?.browser==='navigate' && t.sources && navigationNote(t.sources.length,t.usage?.pages) &&
+              <p className="navigationNote">{navigationNote(t.sources.length,t.usage?.pages)}</p>}
             {t.sources && <Sources sources={t.sources} search={!!t.research || t.web?.kind === 'search'}
               review={url => reviewWeb(url, t.web?.kind === 'search' &&
                 t.prompt !== 'Answer my search using the sources.' ? t.prompt : undefined)}/>}
@@ -200,14 +204,17 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
               </>}
               {t.error && t.web && <button className="retry" onClick={() => reviewWeb(t.web!.value,t.prompt)}>
                 <ArrowClockwiseIcon/>Review web request</button>}
+              {t.web?.kind==='page' && !t.web.browser && t.error?.startsWith('No readable page text') &&
+                <button className="retry" onClick={()=>reviewWeb(t.web!.value,t.prompt,true)}>
+                  <GlobeIcon/>Review with Playwright</button>}
               <MissingArticle turn={t} review={reviewWeb}/>
-              {t.sources?.[0]?.pageText && !busy && <button className="retry more" onClick={() => askPage(t.sources![0])}
+              {t.sources?.length===1 && t.sources[0].pageText && !busy && <button className="retry more" onClick={() => askPage(t.sources![0])}
                 title="Use the local copy without visiting the website again"><BookOpenIcon/>Ask this page</button>}
               {t.web?.kind === 'search' && !busy && <button className="retry more"
                 onClick={() => reviewBudget({topic:t.web!.value, searches:2, pages:4})}>
                 <BinocularsIcon/>Research further</button>}
               {i === chat.turns.length - 1 && expand && !busy && !usesSavedSkill(t) && t.mode === 'chat' && t.answer &&
-                !t.error && (!t.web || t.sources?.[0]?.pageText) && !t.webProposal && !t.proposal &&
+                !t.error && (!t.web || (t.sources?.length===1 && t.sources[0].pageText)) && !t.webProposal && !t.proposal &&
                 <button className="retry more" onClick={expand}
                   title={t.sources?.[0]?.pageText ? 'Explain in depth using the local page copy' : 'Get a more detailed local answer'}>
                   <ArrowsOutSimpleIcon/>Go deeper</button>}

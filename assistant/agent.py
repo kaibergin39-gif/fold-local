@@ -213,8 +213,15 @@ async def answer_web(agent: Agent, chat: Chat, settings: dict, instructions: str
         budget = 6400
     if chat.web:
         label = "search_web" if chat.web.kind == "search" else "read_web_page"
-        yield packet(progress=PROGRESS[label])
+        if chat.web.browser == "navigate":
+            yield packet(progress={"label": "Following links with Agent Browser", "detail": "Up to three pages on one site"})
+        elif chat.web.browser == "render":
+            yield packet(progress={"label": "Rendering with Playwright", "detail": "One public page"})
+        else:
+            yield packet(progress=PROGRESS[label])
         evidence = await WebEvidence.lookup(chat.web, latest.text, budget)
+        if evidence.attempts:
+            yield packet(usage={"pages": evidence.attempts, "searches": 0})
         yield packet(sources=evidence.links())
     else:
         assert chat.page_context
@@ -223,13 +230,19 @@ async def answer_web(agent: Agent, chat: Chat, settings: dict, instructions: str
         yield packet(passage=evidence.records[0]["passages"])
     if evidence.search:
         summary = f"{len(evidence.records)} search excerpts"
+    elif evidence.attempts:
+        summary = f"{len(evidence.records)} readable of {evidence.attempts} attempted"
     elif evidence.records[0]["kind"] == "description only":
         summary = "Only a page description was available"
     else:
         summary = f"Selected passages from {len(evidence.sources[0].text):,} characters"
     yield packet(progress={"label": "Writing from sources", "detail": summary})
     prompt = evidence.prompt(latest.prompt(), chat.web)
-    if not evidence.search:
+    if not evidence.search and len(evidence.records) > 1:
+        prompt += ("\nAnswer from the most relevant pages. Distinguish the starting page from the linked pages. "
+                   "Cite the specific supporting page after each claim, e.g. [2]. "
+                   "Preserve exact figures. If a detail is missing, say so.")
+    elif not evidence.search:
         prompt += ("\nKeep each sourced paragraph focused on one event or claim. "
                    "End it with [1]. Keep names and dates as printed. "
                    "If asked for a summary, start with the people, place, time and main outcome in the opening passage.")

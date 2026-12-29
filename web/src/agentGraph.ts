@@ -1,10 +1,11 @@
 import type { Tool } from './connectorCatalog'
+import type { BrowserOptions } from './client'
 
 export const kinds = ['start','write','project','tool','specialist','web','research','decision','review','output'] as const
 export type Kind = typeof kinds[number]
 export type Port = 'next'|'yes'|'no'
 export type Point = {x:number;y:number}
-export type Step = {
+export type Step = BrowserOptions & {
   id:string; position:Point; kind:Kind; title:string; prompt:string
   skills:string[]; tool:Tool; incoming?:boolean; mode:'meeting'|'brief'|'edit'; rule:'ai'|'contains'|'above'
   webMode?:'search'|'page'; searches?:number; pages?:number
@@ -150,6 +151,11 @@ export function templates():Template[] {
     {name:'Web briefing',description:'Read a public page and inspect a cited summary.',sample:'',
       graph:chain(step('start','Local notes'),step('web','Public lookup','https://en.wikipedia.org/wiki/Apollo_11',{webMode:'page'}),
         step('output','Cited briefing'))},
+    {name:'Explore a site',description:'Follow relevant links with Agent Browser and review the evidence.',sample:'',
+      graph:chain(step('start','Local notes'),step('web','Explore documentation','https://docs.python.org/3/',
+        {webMode:'page',browser:'navigate',focus:'Compare the tutorial and standard library reference. Cite both documents.'}),
+        step('review','Check sources','Check that the linked pages support the comparison.'),
+        step('output','Cited comparison'))},
     {name:'Deep Research report',description:'Compare public sources within a budget and check the report.',sample:'',
       graph:chain(step('start','Local notes'),step('research','Compare sources','How do MLX and Core ML compare for on-device machine learning on Apple silicon?'),
         step('review','Check the report','Review the cited findings and any gaps in the evidence. Edit the report before continuing.'),
@@ -161,9 +167,9 @@ export function templates():Template[] {
 
 // Store configuration only. Inputs, MCP arguments, project access and run history live outside this graph.
 export function encode(graph:Graph) {
-  return JSON.stringify({version:1,steps:graph.steps.map(({id,kind,position,title,prompt,mode,rule,skills,tool,incoming,webMode,searches,pages})=>
+  return JSON.stringify({version:1,steps:graph.steps.map(({id,kind,position,title,prompt,mode,rule,skills,tool,incoming,webMode,searches,pages,browser,focus})=>
     ({id,kind,position:{x:position.x,y:position.y},title,prompt,mode,rule,skills:skills.filter(id=>!id.startsWith('tab/')),tool,...(incoming?{incoming:true}:{}),
-      ...(kind==='web'?{webMode}:kind==='research'?{searches,pages}:{})})),
+      ...(kind==='web'?{webMode,browser,focus}:kind==='research'?{searches,pages,browser}:{})})),
     links:graph.links.map(({from,to,port})=>({from,to,port}))})
 }
 export function decode(json:string,tools:string[]):Graph {
@@ -178,6 +184,9 @@ export function decode(json:string,tools:string[]):Graph {
         !Array.isArray(s.skills) || s.skills.length>3 || s.skills.some((id:unknown)=>typeof id!=='string' || !/^(vault|superpowers)\/[a-z0-9-]{1,100}$/.test(id)) ||
         !['meeting','brief','edit'].includes(s.mode) || !['ai','contains','above'].includes(s.rule) ||
         (s.webMode!==undefined && (s.kind!=='web'||!['page','search'].includes(s.webMode))) ||
+        (s.browser!==undefined && (!['render','navigate'].includes(s.browser) ||
+          (s.kind!=='research' && !(s.kind==='web' && s.webMode==='page')))) ||
+        (s.focus!==undefined && (s.kind!=='web'||s.browser!=='navigate'||typeof s.focus!=='string'||s.focus.length>180)) ||
         (s.searches!==undefined && (s.kind!=='research'||!Number.isInteger(s.searches)||s.searches<1||s.searches>4)) ||
         (s.pages!==undefined && (s.kind!=='research'||!Number.isInteger(s.pages)||s.pages<0||s.pages>8)) ||
         (s.incoming!==undefined && (s.incoming!==true || s.kind!=='tool' || !['summarize_csv','find_passages'].includes(s.tool))) ||

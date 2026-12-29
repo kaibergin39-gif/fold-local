@@ -49,6 +49,7 @@ class Event(Record):
     approval: Literal["", "once", "remember", "granted", "deny", "scheduled", "run"] = ""
     searches: int = Field(default=0, ge=0, le=1000)
     pages: int = Field(default=0, ge=0, le=1000)
+    browser: Literal["render", "navigate", ""] = Field(default="", exclude_if=lambda v: not v)
 
 
 class Entry(Event):

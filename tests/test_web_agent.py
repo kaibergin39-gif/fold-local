@@ -94,7 +94,7 @@ class WebAgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(info.function_tools)
             self.assertFalse(info.output_tools)
             self.assertTrue(info.allow_text_output)
-            if chat.web:
+            if chat.web and chat.web.browser == "static":
                 self.lookup.assert_awaited_once_with(chat.web)
             self.assertLess(len(self.calls), len(replies))
             reply = replies[len(self.calls)]
@@ -138,6 +138,23 @@ class WebAgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(packets[1], {"sources": [card]})
                 self.assertTrue(packets[2]["progress"]["label"])
                 self.assertEqual(packets[3:], [{"text": "Open at 9 [1]."}, {"done": True}])
+
+    async def test_browser_pages_keep_distinct_citations_and_only_public_fields_reach_worker(self):
+        job = dict(PAGE, browser="navigate", focus="opening hours")
+        first = SOURCE.model_copy(update={"browser": "navigate"})
+        second = WebSource(title="Winter timetable", url="https://example.org/winter",
+                           text="Winter closing time is 5 pm.", browser="navigate")
+        with patch("assistant.web_tools.run_browser", return_value=([first, second], 3)) as browser:
+            packets = await self.web_packets(Chat(messages=HISTORY, web=job),
+                                             "Winter closing time is 5 pm [2].")
+        browser.assert_awaited_once_with(WebRequest(**job))
+        self.lookup.assert_not_called()
+        self.assertNotIn("private", str(browser.await_args).lower())
+        self.assertEqual(packets[1]["usage"], {"pages": 3, "searches": 0})
+        cards = packets[2]["sources"]
+        self.assertEqual([s["url"] for s in cards], [first.url, second.url])
+        self.assertTrue(all(s["browser"] == "navigate" and "pageText" not in s for s in cards))
+        self.assertEqual(packets[-2]["text"], "Winter closing time is 5 pm [2].")
 
     async def test_model_cannot_supply_a_replacement_destination_or_repeat_a_lookup(self):
         for job, tool, args in (

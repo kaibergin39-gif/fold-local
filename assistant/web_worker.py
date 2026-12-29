@@ -5,7 +5,7 @@ import re
 import sys
 from urllib.parse import urlencode, urlsplit
 
-from .web_fetch import RateLimited, WebError, fetch, validate_url
+from .web_fetch import NoPageText, RateLimited, WebError, fetch, validate_url
 from .web_lookup import MAX_PAGE_TEXT, WebRequest, WebSource
 
 SEARCH_URL = "https://api.mwmbl.org/api/v2/search/"
@@ -86,7 +86,7 @@ def lookup(job: WebRequest) -> list[WebSource]:
     page = fetch(job.value)
     title, text = extract_page(page.text, page.mime, limit=MAX_PAGE_TEXT)
     if not text:
-        raise WebError("No readable page text was available. Try a public page that works without JavaScript.")
+        raise NoPageText("No readable page text was available. Try rendering the page with Playwright.")
     return [WebSource(title=title or urlsplit(page.url).hostname[:200], url=page.url, text=text)]
 
 
@@ -95,7 +95,8 @@ if __name__ == "__main__":
         job = WebRequest.model_validate_json(sys.stdin.buffer.read(65536))
         payload = [s.model_dump() for s in lookup(job)]
     except WebError as exc:
-        payload = {"error": str(exc), "rate_limited": isinstance(exc, RateLimited)}
+        payload = {"error": str(exc), "rate_limited": isinstance(exc, RateLimited),
+                   "no_text": isinstance(exc, NoPageText)}
     except Exception:
         payload = {"error": "The web lookup failed. Check your connection or try a different page."}
     print(json.dumps(payload))

@@ -70,6 +70,7 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
   const branch=useRef<Kind>('write')
   const selection=graph.steps.find(s=>s.id===selected)
   const dirty=name!==base.name || encode(graph)!==encode(base.graph)
+  const interactiveBrowser=graph.steps.some(s=>s.browser)
   const editing=mode==='edit'
   const hasPrivate=graph.steps.some(s=>s.kind==='project'||s.skills.some(id=>id.startsWith('vault/')))
   const status=issue||notice
@@ -233,6 +234,7 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
     finally {loading.current=null;setWriting(false)}
   }
   function schedule() {
+    if (interactiveBrowser) return
     const fault=preflight(graph,inputs)
     setPalette(false)
     if (fault) {select(fault.id);setIssue(fault.error);return}
@@ -329,7 +331,9 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
             <BookOpenIcon/><span>Library</span><CaretDownIcon size={13}/>
           </button>
           <button className="agPlain" aria-label="Save workflow" title="Save workflow" onClick={showSave}><FloppyDiskIcon/><span>Save</span></button>
-          <button className="agPlain" aria-label="Schedule workflow" title="Schedule or run in background" onClick={schedule} disabled={reading}><CalendarPlusIcon/><span>Schedule</span></button>
+          <button className="agPlain" aria-label="Schedule workflow"
+            title={interactiveBrowser?'Choose Text only in all page readers to schedule this workflow.':'Schedule or run in background'}
+            onClick={schedule} disabled={reading||interactiveBrowser}><CalendarPlusIcon/><span>Schedule</span></button>
           <button className="agPrimary" onClick={preview} aria-label="Run workflow" disabled={busy||reading} title={busy?'Wait for the current response to finish.':'Review and run'}>
             <PlayIcon weight="fill" size={15}/>Run<span> workflow</span>
           </button>

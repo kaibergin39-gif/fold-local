@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRightIcon, BinocularsIcon, BookOpenIcon, FileTextIcon, GlobeIcon, MagnifyingGlassIcon, MinusIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
-import type { Budget, ResearchJob, Source, Turn } from './client'
+import type { BrowserMode, Budget, ResearchJob, Source, Turn } from './client'
+import { BrowserPicker, browserLabel } from './BrowserOptions'
 import './research.css'
 
 const presets = [
@@ -34,6 +35,8 @@ type ApprovalProps = {
 
 export function ResearchApproval({draft, selection, disabled, approve, cancel}: ApprovalProps) {
   const [topic, setTopic] = useState(draft?.topic ?? '')
+  // A prior report can prefill the topic and counts, never browser permissions.
+  const [browser,setBrowser] = useState<BrowserMode>()
   const [mode, setMode] = useState<'short'|'deep'>(draft?.mode ?? 'short')
   // Preserve edits to each mode's limits while comparing the two options.
   const [budgets, setBudgets] = useState<Record<'short'|'deep',Budget>>({
@@ -42,17 +45,24 @@ export function ResearchApproval({draft, selection, disabled, approve, cancel}: 
   })
   const {searches,pages} = budgets[mode]
   function setBudget(searches:number, pages:number) {
+    if (pages<2) setBrowser(undefined)
     setBudgets({...budgets, [mode]:{searches,pages}})
+  }
+  function chooseMode(next:'short'|'deep') {
+    if (budgets[next].pages<2) setBrowser(undefined)
+    setMode(next)
   }
   const normalized = topic.trim().replace(/\s+/gu,' ')
   const hasLink = /\/\/|\bwww\.|\b(?:https?|ftp|file|mailto|javascript):/i.test(normalized.normalize('NFKC'))
   const invalid = hasLink || normalized.length < 3 || normalized.length > 400
-  return <div className="researchApproval">
+  return <div className={'researchApproval'+(browser?' browserBudget':'')}>
     <div className="segmented researchModes" role="group" aria-label="Report type" aria-describedby="reportHint">
-      <button aria-pressed={mode==='short'} onClick={()=>setMode('short')}><FileTextIcon size={16}/>Short report</button>
-      <button aria-pressed={mode==='deep'} onClick={()=>setMode('deep')}><BinocularsIcon size={17}/>Deep Research</button>
+      <button aria-pressed={mode==='short'} onClick={()=>chooseMode('short')}><FileTextIcon size={16}/>Short report</button>
+      <button aria-pressed={mode==='deep'} onClick={()=>chooseMode('deep')}><BinocularsIcon size={17}/>Deep Research</button>
     </div>
-    <p id="reportHint" aria-live="polite">{mode==='deep'
+    <p id="reportHint" aria-live="polite">{browser
+      ? mode==='deep' ? 'Sections checked locally. Allow several minutes.' : 'Fold writes a short, cited report locally.'
+      : mode==='deep'
       ? 'Fold writes and checks each section on this Mac. Depth depends on the evidence. Allow several minutes.'
       : 'Fold compares sources and writes a concise cited report on this Mac.'}</p>
     {selection && !topic && <button className="outline" type="button" onClick={()=>setTopic(selection)}>
@@ -76,16 +86,18 @@ export function ResearchApproval({draft, selection, disabled, approve, cancel}: 
       <Limit name="Searches" min={1} max={4} value={searches} set={value=>setBudget(value,pages)}/>
       <Limit name="Page reads" min={0} max={8} value={pages} set={value=>setBudget(searches,value)}/>
     </div>
-    <small>Attempts include failures. Each lookup can follow up to four redirects.</small>
+    {!browser && <small>Attempts include failures. Each lookup can follow up to four redirects.</small>}
+    <BrowserPicker value={{browser}} pages={pages} change={options=>setBrowser(options.browser)}/>
     <div className="researchDisclosure"><GlobeIcon size={18}/><span>
-      One run sends queries to Mwmbl {pages > 0
-        ? 'and opens public results automatically.' : 'using search excerpts only.'} Your chat and files stay on this Mac.
+      {browser ? 'Mwmbl sees searches. Sites see your IP. Chat and files stay local.'
+        : 'One run sends queries to Mwmbl '+(pages > 0
+          ? 'and opens public results automatically.' : 'using search excerpts only.')+' Your chat and files stay on this Mac.'}
     </span></div>
     <div className="confirm">
       {disabled && <small>Wait for Fold to be ready.</small>}
       <button className="outline" onClick={cancel}>Cancel</button>
       <button className="approve" disabled={invalid || disabled}
-        onClick={() => approve({topic:normalized, searches, pages, mode:mode==='deep' ? mode : undefined})}>Approve &amp; start</button>
+        onClick={() => approve({topic:normalized, searches, pages, browser, mode:mode==='deep' ? mode : undefined})}>Approve &amp; start</button>
     </div>
   </div>
 }
@@ -105,7 +117,8 @@ export function ResearchStatus({turn, active}: {turn:Turn; active:boolean}) {
   return <div className="researchStatus">
     <b><BinocularsIcon size={18}/>{heading}</b>
     <span aria-label="Budget used">{used.searches} / {limit.searches} searches
-      {limit.pages > 0 ? ' · ' + used.pages + ' / ' + limit.pages + ' page reads' : ' · Snippets only'}</span>
+      {limit.pages > 0 ? ' · ' + used.pages + ' / ' + limit.pages + ' page reads' : ' · Snippets only'}
+      {limit.browser && ' · '+browserLabel(limit.browser)+' allowed'}</span>
   </div>
 }
 
@@ -175,7 +188,7 @@ export function CitationPreview({citation, close}:{citation:Citation; close:()=>
     onClick={event=>{if (event.target===dialog.current) dialog.current.close()}}>
     <div className="dialogBody">
       <div className="dialogHead">
-        <h2>{label} · {source.read ? 'Page excerpt' : 'Search excerpt'}</h2>
+        <h2>{label} · {source.browser ? browserLabel(source.browser) : source.read ? 'Page excerpt' : 'Search excerpt'}</h2>
         <button className="icon" aria-label="Close preview" onClick={()=>dialog.current?.close()}><XIcon/></button>
       </div>
       <b>{source.title}</b>

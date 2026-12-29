@@ -12,7 +12,7 @@ from pydantic_ai.models.function import FunctionModel
 
 from assistant.research import plan_queries, research
 from assistant.research_sources import ResearchRequest
-from assistant.web_fetch import RateLimited, WebError
+from assistant.web_fetch import NoPageText, RateLimited, WebError
 from assistant.web_lookup import WebSource
 
 
@@ -88,6 +88,62 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(topic=topic):
                 self.assertEqual(await plan_queries(self.agent, request(topic, searches)), expected)
         self.assertEqual(self.calls, [])
+
+    async def test_static_success_and_site_refusal_never_launch_fallback_browser(self):
+        for result in ([FERRY], RateLimited("limited"), WebError("refused")):
+            self.lookups.side_effect = [[FERRY], result]
+            with patch("assistant.research_sources.run_browser") as browser:
+                cards = await self.evidence(ResearchRequest(topic="What is Ferries?", searches=1, pages=2,
+                                                            approved=True, browser="render"))
+                browser.assert_not_awaited()
+                self.assertEqual(cards[0]["read"], result == [FERRY])
+                self.assertNotIn("browser", cards[0])
+
+    async def test_render_retry_recovers_js_shell_and_debits_second_read(self):
+        job = ResearchRequest(topic="What is Ferries?", searches=1, pages=2, approved=True, browser="render")
+        rendered = FERRY.model_copy(update={"browser": "render"})
+        for static in ([hit("river", "Loading...")], NoPageText("sensitive"),
+                       [hit("river", "Page description (metadata only)\n\nFerries.")]):
+            self.lookups.side_effect = [[FERRY], static]
+            with patch("assistant.research_sources.run_browser", return_value=([rendered], 1)) as browser, \
+                    patch("assistant.research.write_report", return_value="Ferries run hourly. [1]"):
+                events = await self.collect(job)
+                browser.assert_awaited_once()
+            self.assertIn("Rendering with Playwright", str(events))
+            self.assertNotIn("sensitive", str(events))
+            self.assertEqual([e["usage"]["pages"] for e in events if "usage" in e][-1], 2)
+            card, = next(e["sources"] for e in events if "sources" in e)
+            self.assertTrue(card["read"])
+            self.assertEqual((card["browser"], card["url"]), ("render", FERRY.url))
+
+    async def test_navigate_deep_report_uses_public_topic_and_leaves_budget_for_second_site(self):
+        topic = "Compare Ferries and Trains"
+        job = ResearchRequest(topic=topic, searches=2, pages=4, approved=True, mode="deep", browser="navigate")
+        self.lookups.side_effect = [[FERRY], [TRAIN]]
+
+        async def open_site(request, *, extra_pages):
+            self.assertEqual((request.browser, request.focus, extra_pages), ("navigate", topic, 1))
+            parent = {FERRY.url: FERRY, TRAIN.url: TRAIN}[request.value]
+            first = parent.model_copy(update={"browser": "navigate"})
+            detail = first.model_copy(update={"url": first.url + "weekday", "text": first.text + " On weekdays."})
+            return [first, detail], 2
+
+        with patch("assistant.research_sources.run_browser", side_effect=open_site) as browser:
+            cards = await self.evidence(job)
+        self.assertEqual(browser.await_count, 2)
+        self.assertEqual(self.requests(), [("search", "Ferries"), ("search", "Trains")])
+        self.assertEqual([s["url"] for s in cards], [FERRY.url, TRAIN.url, FERRY.url + "weekday", TRAIN.url + "weekday"])
+        self.assertTrue(all(c["browser"] == "navigate" and c["read"] for c in cards))
+
+    async def test_render_retries_two_shells_in_order_with_four_page_budget(self):
+        job = ResearchRequest(topic="Compare Ferries and Trains", searches=2, pages=4,
+                              approved=True, browser="render")
+        self.lookups.side_effect = [[FERRY], [TRAIN], NoPageText("empty"), [hit("rail", "Enable JavaScript")]]
+        replies = [([s.model_copy(update={"browser": "render"})], 1) for s in (FERRY, TRAIN)]
+        with patch("assistant.research_sources.run_browser", side_effect=replies) as browser:
+            cards = await self.evidence(job)
+        self.assertEqual([call.args[0].value for call in browser.await_args_list], [FERRY.url, TRAIN.url])
+        self.assertEqual([card["browser"] for card in cards], ["render", "render"])
 
     async def test_clear_comparison_prioritizes_both_subjects_over_archives_and_repeats(self):
         def result(path, title):

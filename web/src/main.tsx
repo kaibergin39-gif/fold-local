@@ -10,6 +10,7 @@ import { budget, type BudgetReview } from './contextBudget'
 import type { Review } from './Commitments'
 import { actionSummary, type ActionItem } from './ActionItems'
 import { WebField, webRequest, webProblem } from './Web'
+import { BrowserApproval } from './BrowserOptions'
 import { labels, Modal, type Panel, Panels, ConnectorsPanel } from './panels'
 import { Skills } from './Skills'
 import type { Skill } from './skillApi'
@@ -29,7 +30,7 @@ const AgentInbox=lazy(()=>import('./AgentInbox'))
 const Activity=lazy(()=>import('./Activity'))
 const AgentMode=lazy(()=>import('./AgentMode'))
 
-type Run = { chat: string; turn: string; controller: AbortController; project?:string; skills?:string[] }
+type Run = { chat: string; turn: string; controller: AbortController; project?:string; skills?:string[]; browser?:boolean }
 const mobile = window.matchMedia('(max-width: 760px)')
 
 // Keep the visible exchange, but drop the instructions and prevent an implicit replay.
@@ -44,7 +45,8 @@ function App() {
   const [target, setTarget] = useState<string>()
   const [open, setOpen] = useState(!mobile.matches)
   const unread=useInboxCount()
-  const [panel, setPanel] = useState<Panel|'skills'|'agent'|'inbox'|'activity'>()
+  const [panel, setPanel] = useState<Panel|'skills'|'agent'|'inbox'|'activity'|'browser'>()
+  const [browserChoice,setBrowserChoice] = useState<'compact'|'latest'>()
   const [custom,setCustom] = useState<Skill[]>([])
   const [skillFile,setSkillFile] = useState<File>()
   const [editingDefaults,setEditingDefaults] = useState(false)
@@ -73,7 +75,7 @@ function App() {
   const recent = chats.filter(c => c.turns.length || c.skills?.length || (c.draftLabel && (c.draft || c.file)))
   const active = run?.chat === id ? run.turn : undefined
   const imageMode = chat.mode === 'image'
-  const web = chat.mode === 'chat' && chat.webDraft !== undefined ? webRequest(chat.webDraft) : undefined
+  const web = chat.mode === 'chat' && chat.webDraft !== undefined ? webRequest(chat.webDraft,chat.webOptions) : undefined
   const localChat = chat.mode==='chat' && !web && !chat.page
   // Undefined inherits the library defaults. An empty override is an explicit opt-out.
   const selectedSkills = chat.skills ?? skillDefaults.active
@@ -98,7 +100,8 @@ function App() {
       const change = (e as CustomEvent<{id:string;op:string;name?:string}>).detail
       if (!change) {
         setSkillFile(undefined)
-        setPanel(p=>p==='skills' || p==='agent' || p==='activity' || p==='inbox' ? undefined : p)
+        setPanel(p=>p==='skills' || p==='agent' || p==='activity' || p==='inbox' || p==='browser' ? undefined : p)
+        if (run?.browser) run.controller.abort('Browser stopped when the vault locked.')
         if (run?.skills?.some(savedSkill)) run.controller.abort('The vault was locked. Reattach the skill to try again.')
       }
       if (!change || change.op !== 'rename') {
@@ -196,12 +199,15 @@ function App() {
     next.skills = undefined
     next.mode = image ? 'image' : 'chat'
     next.webDraft = undefined
+    next.webOptions = undefined
     setChats(prev => [next, ...prev.filter(c => c.id !== next.id)])
     select(next.id)
     requestAnimationFrame(() => input.current?.focus())
   }
 
   function edit(update: Partial<Chat>) {
+    if ('webDraft' in update && (!update.webDraft || !/^https:\/\//i.test(update.webDraft.trim())))
+      update={...update,webOptions:undefined}
     // Only an empty composer can start a manually authored draft. Inserting a
     // workflow result, transcript or template resets its title eligibility.
     if ('draft' in update && !('manualDraft' in update)) update={...update,manualDraft:false}
@@ -320,7 +326,7 @@ function App() {
     requestAnimationFrame(()=>input.current?.focus())
   }
 
-  function reviewWeb(value?:string, question?:string) {
+  function reviewWeb(value?:string, question?:string, render=false) {
     // Focus only when opening or explicitly reviewing. A delayed focus on
     // each keystroke could move private instructions into the public field.
     if (value === undefined) input.current?.focus()
@@ -328,7 +334,7 @@ function App() {
     // Keep instructions in the local textarea. Never concatenate them into
     // the public query, or overwrite a draft typed while a reply was running.
     const privateDraft = question && question.trim() !== value ? question : ''
-    edit({mode:'chat', webDraft:value, draft:chat.draft || privateDraft, page:undefined})
+    edit({mode:'chat', webDraft:value, webOptions:render?{browser:'render'}:undefined, draft:chat.draft || privateDraft, page:undefined})
     setWarning('')
   }
 
@@ -418,16 +424,16 @@ function App() {
     setPanel('research')
   }
 
-  async function send(retry = false, research?:ResearchJob, expand = false, choice?:'compact'|'latest') {
+  async function send(retry = false, research?:ResearchJob, expand = false, choice?:'compact'|'latest', browserApproved=false) {
     if (run || state !== 'ready' || reading === id) return
     if (localChat && skillDefaults.restoring && !research && !retry) return
     if (!retry && !research && (invalidWeb || seedError || (imageMode && (!imagesInstalled || draft.length > 1600)))) return
     const last = chat.turns.at(-1)
-    const savedPage = last?.sources?.[0]?.pageText ? last.sources[0] : undefined
+    const savedPage = last?.sources?.length===1 && last.sources[0].pageText ? last.sources[0] : undefined
     const prompt = expand ? (savedPage
       ? 'Go deeper on the previous answer using this page. Explain the important details, context and limitations.'
       : 'Go deeper on the previous answer. Explain the important details and give a concrete example.') :
-      draft.trim() || (web ? (web.kind === 'page' ? 'Summarize this page.' : 'Answer my search using the sources.')
+      draft.trim() || web?.focus || (web ? (web.kind === 'page' ? 'Summarize this page.' : 'Answer my search using the sources.')
       : !imageMode && chat.file
       ? (chat.mode === 'actions' ? actionPrompt.prompt.trim() : 'Summarize this document.') : '')
     if (!retry && !research && !prompt) return
@@ -454,9 +460,15 @@ function App() {
       setPanel('context')
       return
     }
+    if (turn.web?.browser && !browserApproved) {
+      setBrowserChoice(choice)
+      setPanel('browser')
+      return
+    }
     const inputTurns=choice==='latest' ? [turn] : plan?.compact || requestTurns
-    if (choice) {setPending(undefined);setPanel(undefined)}
+    if (choice || browserApproved) {setPending(undefined);setPanel(undefined)}
     const next: Chat = {...chat, turns}
+    if (research || turn.web) next.webOptions=undefined
     if (research) {
       setPanel(undefined)
       setResearchDraft(undefined)
@@ -479,7 +491,8 @@ function App() {
     setTarget(undefined)
     setWarning('')
     const controller = new AbortController()
-    setRun({chat: id, turn: turn.id, controller, project:turn.project?.id, skills:turn.skills?.map(s=>s.id)})
+    setRun({chat: id, turn: turn.id, controller, project:turn.project?.id, skills:turn.skills?.map(s=>s.id),
+      browser:!!(turn.web?.browser || turn.research?.browser)})
     try {
       const typed=chat.manualDraft && draft.trim()===prompt && !imageMode && !expand && !retry && !research && !web
       const manualTitle=research?.topic || (typed ? prompt : undefined)
@@ -621,7 +634,7 @@ function App() {
               if (e.dataTransfer.files.length > 1) setWarning('Attach one file per message.')
               else void attach(e.dataTransfer.files[0])
             }}>
-            {web && <WebField draft={chat.webDraft!}
+            {web && <WebField draft={chat.webDraft!} options={chat.webOptions} change={webOptions=>edit({webOptions})}
               setDraft={v => v === undefined ? reviewWeb() : edit({webDraft:v})} submit={() => void send()}/>}
             {!web && chat.mode === 'chat' && chat.page && <div className="file cachedPage" title="Using the page text already in this tab">
               <FileTextIcon size={17}/><b>Local copy</b><span className="truncate">{chat.page.title}</span>
@@ -732,7 +745,11 @@ function App() {
         {panel==='inbox'?<AgentInbox/>:<Activity close={()=>setPanel(undefined)}/>}
       </Suspense>
     </Modal>}
-    {panel && panel!=='skills' && panel!=='agent' && panel!=='activity' && panel!=='inbox' && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
+    {panel==='browser' && web?.browser && <Modal heading="Review browser access" close={()=>setPanel(undefined)} wide={false}>
+      <BrowserApproval job={web} disabled={invalidWeb || !!run || reading===id || state!=='ready'}
+        approve={()=>void send(false,undefined,false,browserChoice,true)} cancel={()=>setPanel(undefined)}/>
+    </Modal>}
+    {panel && panel!=='skills' && panel!=='agent' && panel!=='activity' && panel!=='inbox' && panel!=='browser' && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
       pending={pending} confirmContext={choice=>pending && void send(pending.retry,undefined,pending.expand,choice)}
       selection={selection} review={review} reviewItems={reviewItems} draftTasks={draftTasks}
       openDraft={(text,actions)=>openDraft(text,chat.project,actions?'Draft · Transcript':'Draft · Workflow',actions?'actions':'chat')}

@@ -83,6 +83,8 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
             {"pages": -1}, {"pages": 9}, {"pages": "3"}, {"pages": 1.5}, {"pages": False},
             {"mode": "unknown"}, {"mode": True}, {"mode": None},
             {"mode": "deep", "approved": False}, {"mode": "deep", "pages": 9},
+            {"browser": True}, {"browser": "auto"}, {"browser": "render", "pages": 1},
+            {"browser": "navigate", "pages": 0}, {"browser": "navigate", "focus": SECRET},
             {"file": {"name": "notes.txt", "text": SECRET}}, {"history": [SECRET]},
             {"messages": [{"role": "user", "text": SECRET}]}, {"extra": SECRET},
         ]
@@ -132,6 +134,15 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
         response = await self.post(job)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.research.call_args.args[1].model_dump(), job)
+
+    async def test_browser_consent_is_bound_to_the_current_research_job(self):
+        for mode in ("render", "navigate", "static"):
+            job = {**JOB, "mode": "deep", "pages": 3}
+            if mode != "static":
+                job["browser"] = mode
+            response = await self.post(job)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(self.research.call_args.args[1].model_dump(), job)
 
     async def test_unavailable_model_rejects_before_research(self):
         for state in ("loading", "error"):

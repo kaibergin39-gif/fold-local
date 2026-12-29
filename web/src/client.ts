@@ -4,11 +4,14 @@ import type { Skill } from './skillApi'
 import { actionSummary, type ActionItem } from './ActionItems'
 
 export type Attachment = { name: string; text: string }
-export type WebRequest = {kind: 'search' | 'page'; value: string}
-export type Source = {title: string; url: string; excerpt: string; read?: boolean; pageText?: string; writerExcerpt?: string}
+// Absence always means the original text-only reader.
+export type BrowserMode = 'render' | 'navigate'
+export type BrowserOptions = {browser?:BrowserMode; focus?:string}
+export type WebRequest = BrowserOptions & {kind: 'search' | 'page'; value: string}
+export type Source = {title: string; url: string; excerpt: string; read?: boolean; pageText?: string; writerExcerpt?: string; browser?:BrowserMode}
 export type Depth = 'brief' | 'balanced' | 'detailed'
 export type Budget = {searches:number; pages:number}
-export type ResearchJob = Budget & {topic:string; mode?:'deep'}
+export type ResearchJob = Budget & {topic:string; mode?:'deep'; browser?:BrowserMode}
 export type ImageOptions = {
   shape: 'square' | 'landscape' | 'portrait'
   size: 'draft' | 'standard' | 'large'
@@ -63,6 +66,7 @@ export type Chat = {
   id: string; turns: Turn[]; draft: string; file?: Attachment; mode: Mode; imageDraft: string; options: ImageOptions
   draftLabel?:string
   webDraft?: string
+  webOptions?: BrowserOptions
   page?: Source
 }
 export type State = 'loading' | 'ready' | 'error' | 'disconnected' | 'rendering'
@@ -147,7 +151,7 @@ async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
     // Nothing from other turns, local files or the private draft goes to the research API.
     const {topic, searches, pages} = research
     return post('/api/research', {
-      headers, signal, body: JSON.stringify({topic, searches, pages, approved:true, mode:research.mode}),
+      headers, signal, body: JSON.stringify({topic, searches, pages, approved:true, mode:research.mode, browser:research.browser}),
     })
   }
   if (mode === 'image' && options) {

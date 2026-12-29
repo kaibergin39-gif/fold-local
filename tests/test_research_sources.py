@@ -7,7 +7,7 @@ from unittest.mock import call, patch
 from pydantic import ValidationError
 
 from assistant import research_sources as rs
-from assistant.web_fetch import RateLimited, WebError
+from assistant.web_fetch import NoPageText, RateLimited, WebError
 from assistant.web_lookup import WebRequest, WebSource
 
 
@@ -90,6 +90,87 @@ class ResearchSourceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(WebError):
             await sources.read(1)
         self.assertEqual((sources.pages_used, self.worker.await_count), (0, 1))
+
+    async def test_render_requires_a_failed_text_read_and_new_budget(self):
+        rendered = hit("a", "Dates and fares").model_copy(update={"browser": "render"})
+        with patch.object(rs, "run_browser", return_value=([rendered], 1)) as browser:
+            for mode in ("static", "render"):
+                store = budget(browser=mode)
+                await store.search("ferries")
+                with self.assertRaises(WebError):
+                    await store.browse(1)
+                with patch.object(rs, "run_lookup", side_effect=NoPageText("sensitive exception")):
+                    errors = await store.read_pages([1])
+                    self.assertNotIn("sensitive", str(errors))
+                with self.assertRaises(WebError):
+                    await store.browse(1, extra_pages=1)
+                if mode == "render":
+                    await store.browse(1)
+                    self.assertEqual(store.pages_used, 2)
+                    self.assertEqual(store.sources[0].text, rendered.text)
+                with self.assertRaises(WebError):
+                    await store.browse(1)
+            browser.assert_awaited_once_with(WebRequest(kind="page", value=rendered.url, browser="render"),
+                                             extra_pages=0)
+
+    async def test_navigation_keeps_citations_stable_and_releases_only_unused_slots(self):
+        store = budget(browser="navigate", pages=5)
+        await store.search("ferries")
+        rendered = [hit(path, "Full " + path).model_copy(update={"browser": "navigate"})
+                    for path in ("a", "b", "c")]
+        with patch.object(rs, "run_browser", return_value=(rendered, 3)) as browser:
+            for index, extra in [(1, True), (2, 3), (3, 0), (False, 1), (-1, 2)]:
+                with self.assertRaises(WebError):
+                    await store.browse(index, extra_pages=extra)
+            await store.browse(1, extra_pages=2)
+            self.assertEqual(store.unread(), [])
+            self.assertEqual(store.origins, [1, 1, 1])
+            self.assertEqual([s.url for s in store.evidence([2, 1])], [s.url for s in rendered])
+            with self.assertRaises(WebError):
+                await store.browse(2)
+            self.worker.return_value = [hit("c"), hit("d")]
+            await store.search("another")
+            self.assertEqual(store.unread(), [4])
+            self.assertEqual(store.origins, [1, 1, 1, 2])
+            browser.return_value = ([hit("d").model_copy(update={"browser": "navigate"})], 1)
+            with self.assertRaises(WebError):
+                await store.browse(4, extra_pages=2)
+            await store.browse(4, extra_pages=1)
+            self.assertEqual(store.pages_used, 4)
+
+    async def test_browser_failure_keeps_the_full_reservation_without_leaking_details(self):
+        for result in (([hit("a")], 0), ([hit("a")], 3), ([hit("a"), hit("b")], 1),
+                       ([WebSource(title="Offsite", url="https://elsewhere.org/", text="other")], 1),
+                       WebError("private failure")):
+            store = budget(browser="navigate")
+            await store.search("ferries")
+            with patch.object(rs, "run_browser", side_effect=[result]), self.assertRaises(WebError) as error:
+                await store.browse(1, extra_pages=1)
+            self.assertNotIn("private", str(error.exception))
+            self.assertEqual(store.pages_used, 2)
+            self.assertFalse(any(s.read for s in store.sources))
+
+    async def test_browser_cancellation_and_concurrent_reads_cannot_reopen_the_budget(self):
+        store = budget(browser="navigate")
+        await store.search("ferries")
+        started = asyncio.Event()
+
+        async def hold(*args, **kwargs):
+            started.set()
+            await asyncio.Event().wait()
+
+        with patch.object(rs, "run_browser", side_effect=hold) as browser:
+            pending = asyncio.create_task(store.browse(1, extra_pages=1))
+            await asyncio.wait_for(started.wait(), 1)
+            with self.assertRaises(WebError):
+                await store.browse(2)
+            pending.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await pending
+            self.assertEqual(store.pages_used, 2)
+            with self.assertRaises(WebError):
+                await store.browse(2)
+            browser.assert_awaited_once()
 
     async def test_paired_reads_reserve_both_slots_and_keep_redirect_order(self):
         sources = budget()
