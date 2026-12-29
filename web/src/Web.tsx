@@ -1,6 +1,6 @@
 import { ArrowUpRightIcon, BookOpenIcon, CaretDownIcon, GlobeIcon, LinkIcon, MagnifyingGlassIcon, XIcon } from '@phosphor-icons/react'
 import type {Source, Turn, WebRequest} from './client'
-import { reportCitations } from './Research'
+import { incompleteReport, reportCitations } from './Research'
 import './web.css'
 
 export function webRequest(raw: string): WebRequest {
@@ -114,7 +114,9 @@ export function withSources(t:Turn) {
   const license = t.research || t.web?.kind === 'search' ? '\n\nSearch via [Mwmbl](https://developer.mwmbl.org/terms/) · CC BY-NC-SA 4.0' : ''
   if (!t.research) return t.answer + '\n\n## Sources\n\n' + refs + license
   const {cited,counts} = reportCitations(t)
-  const heading = '# Fold research\n\n' + t.prompt.replace(/[\\<>\[\]*_#`]/g,'\\$&') + '\n\n' +
+  const name = t.research.mode==='deep' ? 'Fold Deep Research' : 'Fold research'
+  const heading = '# ' + name + (incompleteReport(t) ? ' · Incomplete' : '') + '\n\n' +
+    t.prompt.replace(/[\\<>\[\]*_#`]/g,'\\$&') + '\n\n' +
     (t.usage?.searches ?? 0) + ' of ' + t.research.searches + ' searches · ' +
     (t.usage?.pages ?? 0) + ' of ' + t.research.pages + ' page reads' +
     (counts ? ' · Cites ' + counts : '') + '\n\n'

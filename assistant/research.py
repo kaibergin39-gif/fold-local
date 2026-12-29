@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+from contextlib import aclosing
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -13,6 +14,7 @@ from pydantic_ai.usage import UsageLimits
 
 from .agent import packet
 from .passages import terms
+from .research_deep import deep_report, writing_pool
 from .research_evidence import writer_cards
 from .research_report import select_passages, write_report
 from .research_sources import ResearchRequest, ResearchSources, valid_query
@@ -350,6 +352,13 @@ def prioritize(store: ResearchSources, ranked: list[int]) -> list[int]:
 
     while ids and len(ordered) < 8:
         chosen = min(ids, key=priority)
+        if store.job.mode == "deep" and len(ids) > 1:
+            # A broad search for an extra angle should not force an
+            # unrelated hit or a pull request ahead of primary pages.
+            preferred = [i for i in ids if metrics[i][2] and not metrics[i][0]
+                         and not re.search(r"/pull/\d+", store.sources[i-1].url)]
+            if preferred:
+                chosen = min(preferred, key=priority)
         ordered.append(chosen)
         ids.remove(chosen)
         covered.add(store.origins[chosen - 1])
@@ -424,6 +433,7 @@ def source_cards(sources, passages, selected):
 
 async def research(agent: Agent, job: ResearchRequest):
     store = ResearchSources(job)
+    deep = job.mode == "deep"
 
     def update(label, detail, *, search=0, page=0):
         return packet(progress={"label": label, "detail": detail}, usage={
@@ -445,6 +455,11 @@ async def research(agent: Agent, job: ResearchRequest):
                 yield update("Search unavailable", str(exc))
                 if isinstance(exc, RateLimited):
                     pending.clear()
+            if deep and pending:
+                # Cover all planned angles before ranking, never generating
+                # follow-up search terms from untrusted page content.
+                choice = next(iter(pending))
+                continue
             if _COMPARE.search(job.topic) and store.searches_used == 1 and 2 in pending:
                 # Compare both subjects together before ranking any results.
                 choice = 2
@@ -454,6 +469,13 @@ async def research(agent: Agent, job: ResearchRequest):
             with agent.override(tools=[], toolsets=[], native_tools=[]):
                 ranking, choice = await review(agent, store, pending)
             if targets:
+                if deep:
+                    # Longer keyword queries can surface hits for the shared
+                    # qualifier alone, without either of the named subjects.
+                    matches = [i for i in ranking if not re.search(r"/pull/\d+", store.sources[i-1].url)
+                               and any(_mentions(side, store.sources[i-1].title + " " + store.sources[i-1].text)
+                                       for side, _ in targets)]
+                    ranking = matches or ranking
                 ranking = _cover(store, ranking, targets)
                 gaps = _missing(targets, ((s.title, s.text) for s in store.evidence(ranking)))
                 if follow_up := _follow_up(gaps, pending):
@@ -493,7 +515,8 @@ async def research(agent: Agent, job: ResearchRequest):
         # excerpts that will actually reach the model before freezing citations.
         evidence = store.evidence(ranking)
         passages = select_passages(job.topic, evidence, targets)
-        selected = writer_cards(job.topic, passages, targets)
+        selected = (writing_pool(job.topic, passages, targets) if deep
+                    else writer_cards(job.topic, passages, targets))
         gaps = _missing(targets, ((c["title"], c["excerpt"]) for c in selected.values()))
 
         choice = _follow_up(gaps, pending)
@@ -509,6 +532,15 @@ async def research(agent: Agent, job: ResearchRequest):
     detail = (f"{read_count} {'page' if read_count == 1 else 'pages'} read · "
               f"{excerpts} search {'excerpt' if excerpts == 1 else 'excerpts'}")
     yield update("Comparing sources" if len(evidence) > 1 else "Checking evidence", detail)
+    if deep:
+        if not selected:
+            yield packet(error="No relevant passages were readable. Try a broader topic or a larger page budget.")
+            return
+        async with aclosing(deep_report(agent, job.topic, selected, targets, unresolved, update)) as stream:
+            async for event in stream:
+                yield event
+        yield packet(done=True)
+        return
     count = len(selected)
     yield update("Writing report", f"Drafting and checking citations on this Mac using {count} "
                  + ("source" if count == 1 else "sources"))

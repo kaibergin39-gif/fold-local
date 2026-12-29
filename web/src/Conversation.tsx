@@ -3,7 +3,7 @@ import { ArrowClockwiseIcon, BookmarkSimpleIcon, CheckIcon, CopyIcon, ImageIcon,
   DownloadSimpleIcon, FileTextIcon, BookOpenIcon, ArrowsOutSimpleIcon, BinocularsIcon,
   CaretDownIcon, FolderIcon, LockKeyIcon } from '@phosphor-icons/react'
 import type { Chat, ResearchJob, Source, Turn } from './client'
-import { ResearchGuide, ResearchStatus } from './Research'
+import { incompleteReport, ResearchGuide, ResearchStatus } from './Research'
 import { ActionItems, type ActionItem } from './ActionItems'
 import { Activity, ImageResult, Preview, type Prepare } from './Pictures'
 import { MissingArticle, Sources, withSources, type ReviewWeb } from './Web'
@@ -67,10 +67,10 @@ function Copy({turn}: {turn: Turn}) {
     {label !== 'Copy reply' && <span className="feedback" role="status">{label}</span>}</button>
 }
 
-function download(text: string, report = false) {
+function download(text: string, report?: ResearchJob) {
   const url = URL.createObjectURL(new Blob([text], {type: 'text/markdown;charset=utf-8'}))
   const link = document.createElement('a')
-  link.download = report ? 'Fold research.md' : 'Fold reply.md'
+  link.download = report?.mode==='deep' ? 'Fold Deep Research.md' : report ? 'Fold research.md' : 'Fold reply.md'
   link.href = url
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
@@ -116,8 +116,8 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
   }, [chat.id, target, chat.turns.length])
   useLayoutEffect(() => {
     const el = area.current!
-    // Source-based replies arrive as one block. Keep their opening in view
-    // instead of scrolling straight past the answer to the bibliography.
+    // Keep the opening in view. As further sections arrive, leave the
+    // reader's scroll position alone, including after a jump to a heading.
     const last = chat.turns.at(-1)
     if ((last?.research || last?.web || last?.page || last?.projectContext) && last.answer) {
       // A late scroll event from the progress list must not restart auto-follow
@@ -167,7 +167,7 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
             </div>}
             {t.image && <ImageResult picture={t.image} turn={t} prepare={prepare}/>}
             {!t.image && !t.actions && t.answer && <Suspense fallback={<div className="markdown">{t.answer}</div>}>
-              {t.research && active !== t.id && <ResearchGuide turn={t}/>}
+              {t.research && <ResearchGuide turn={t}/>}
               <div className="markdown"><FormattedReply answer={t.answer} sources={t.sources} research={!!t.research}
                 passages={t.projectContext?.matches} showPassage={t.projectContext ? index=>showPassage(t.id,index) : undefined}/></div>
             </Suspense>}
@@ -185,7 +185,8 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
               {t.answer && <>
                 <Copy turn={t}/>
                 {t.research ? <button className="reportExport" title="Download report as Markdown"
-                  onClick={() => download(withSources(t), true)}><DownloadSimpleIcon/>Download report</button> :
+                  onClick={() => download(withSources(t), t.research)}><DownloadSimpleIcon/>
+                  {incompleteReport(t) ? 'Download partial report' : 'Download report'}</button> :
                   !t.image && <button className="icon" title="Download Markdown" aria-label="Download Markdown"
                   onClick={() => download(withSources(t))}><DownloadSimpleIcon/></button>}
                 <button className={'icon' + (t.saved ? ' selected' : '')} title={t.saved ? 'Unsave reply' : 'Bookmark in this tab only'}

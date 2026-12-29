@@ -191,7 +191,8 @@ def _digest(topic: str, cards: dict[int, dict], targets=()) -> str:
     return "\n\n".join(paragraphs)
 
 
-def _render(report: _Draft, cards: dict[int, dict], unresolved=()) -> str:
+def citation_checker(cards: dict[int, dict], unresolved=()):
+    """Bind all validation to just the passages supplied in this writing pass."""
     vocabulary = {i: _words(card["excerpt"]) for i, card in cards.items()}
 
     def mentions(value, text):
@@ -227,6 +228,22 @@ def _render(report: _Draft, cards: dict[int, dict], unresolved=()) -> str:
                     raise ModelRetry(f"Fix {field}. Remove sentences unsupported by excerpts {ids}.")
         return text + " " + " ".join(f"[{i}]" for i in ids)
 
+    return cite
+
+
+def source_limits(cards: dict[int, dict], used: set[int]) -> list[str]:
+    parts = []
+    snippets = [i for i in sorted(used) if cards[i]["kind"] == "search snippet"]
+    if snippets:
+        refs = " ".join(f"[{i}]" for i in snippets)
+        parts.append(f"Only search snippets were available for {refs}. Check the pages before relying on them.")
+    if len({cards[i]["site"] for i in used}) == 1:
+        parts.append("The cited evidence comes from just one website.")
+    return parts
+
+
+def _render(report: _Draft, cards: dict[int, dict], unresolved=()) -> str:
+    cite = citation_checker(cards, unresolved)
     parts = [cite(report.answer, "answer")]
     findings = []
     rejected = []
@@ -253,12 +270,7 @@ def _render(report: _Draft, cards: dict[int, dict], unresolved=()) -> str:
     if rejected:
         parts.append("Fold omitted additional findings that failed citation checks.")
     used = {int(i) for i in re.findall(r"\[(\d+)\]", "\n".join(parts))}
-    snippets = [i for i in sorted(used) if cards[i]["kind"] == "search snippet"]
-    if snippets:
-        refs = " ".join(f"[{i}]" for i in snippets)
-        parts.append(f"Only search snippets were available for {refs}. Check the pages before relying on them.")
-    if len({cards[i]["site"] for i in used}) == 1:
-        parts.append("The cited evidence comes from just one website.")
+    parts.extend(source_limits(cards, used))
     return "\n\n".join(parts)
 
 

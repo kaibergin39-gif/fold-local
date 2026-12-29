@@ -81,6 +81,8 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
             {"topic": "https://example.org"}, {"topic": "public\n" + SECRET},
             {"searches": 0}, {"searches": 5}, {"searches": "2"}, {"searches": True},
             {"pages": -1}, {"pages": 9}, {"pages": "3"}, {"pages": 1.5}, {"pages": False},
+            {"mode": "unknown"}, {"mode": True}, {"mode": None},
+            {"mode": "deep", "approved": False}, {"mode": "deep", "pages": 9},
             {"file": {"name": "notes.txt", "text": SECRET}}, {"history": [SECRET]},
             {"messages": [{"role": "user", "text": SECRET}]}, {"extra": SECRET},
         ]
@@ -119,10 +121,17 @@ class ResearchApiTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([json.loads(line) for line in response.text.splitlines()], EVENTS)
                 agent, request = self.research.call_args.args
                 self.assertIs(agent.state, self.state)
-                self.assertEqual(request.model_dump(), job)
+                self.assertEqual(request.model_dump(exclude_unset=True), job)
+                self.assertEqual(request.mode, "standard")
                 self.assertFalse(self.state.slot.locked())
         self.assertEqual(self.locks, [False] * (2 * len(EVENTS)))
         self.assertEqual(self.research.call_count, 2)
+
+    async def test_deep_mode_retains_the_exact_approved_budget(self):
+        job = {**JOB, "mode": "deep", "pages": 1, "searches": 1}
+        response = await self.post(job)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.research.call_args.args[1].model_dump(), job)
 
     async def test_unavailable_model_rejects_before_research(self):
         for state in ("loading", "error"):

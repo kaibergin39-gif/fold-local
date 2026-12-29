@@ -27,13 +27,54 @@ def references(text):
 
 def site(source):
     url = source["url"]
-    if re.fullmatch(r"https://[^\s<>]+", url):
-        return (urlsplit(url).hostname or "").removeprefix("www.")
+    if re.fullmatch(r"https://[^\s<>\\]+", url) and url.isprintable():
+        try:
+            parts = urlsplit(url)
+            if parts.username is None and parts.port in (None, 443):
+                return (parts.hostname or "").removeprefix("www.")
+        except ValueError:
+            pass
     return ""
 
 
-def assess(text, sources, topic=""):
-    """Check links, breadth and report shape. Neither host diversity nor word count proves accuracy."""
+def _words(text):
+    return re.findall(r"\w+", CITE.sub("", text).casefold())
+
+
+def _deep_sections(text):
+    """Keep Markdown paragraphs intact, including wrapped lines. Count a list item separately."""
+    blocks = re.split(r"^###\s+([^\n]+)$", text, flags=re.M)
+    sections = {}
+    headings = []
+    for label, body in zip(blocks[1::2], blocks[2::2]):
+        heading = label.strip().casefold()
+        headings.append(heading)
+        paragraphs = re.split(r"\n\s*\n|\n(?=[-*] )", body.strip())
+        sections[heading] = [p for p in paragraphs if p.strip()]
+    summary = sections.pop("executive summary", [])
+    comparison = sections.pop("how the sources compare", [])
+    limitations = sections.pop("what remains uncertain", [])
+    sections.pop("unresolved comparison", None)
+    sections.pop("research limits", None)
+    counts = {h: len(_words(" ".join(ps))) for h, ps in sections.items()}
+    prose = summary + [p for ps in sections.values() for p in ps] + comparison
+    paragraphs = [tuple(_words(p)) for p in prose]
+    unique = set(paragraphs)
+    words = sum(map(len, unique))
+    checks = {
+        "outline": (not blocks[0].strip() and headings[:1] == ["executive summary"]
+                    and len(headings) == len(set(headings))
+                    and headings[-2:] == ["how the sources compare", "what remains uncertain"]),
+        "body_sections": sum(n >= 60 for n in counts.values()) >= 3,
+        "cited_paragraphs": bool(prose) and all(paragraphs) and all(map(references, prose)),
+        "distinct_paragraphs": len(unique) == len(prose),
+        "depth": words >= 500,
+    }
+    stats = {"section_words": counts, "cited_paragraphs": sum(bool(references(p)) for p in prose), "words": words}
+    return " ".join(summary), " ".join(comparison), limitations, checks, stats
+
+
+def _standard_sections(text):
     # A missing comparison field can be flagged before the answer. Count only the answer.
     body = re.sub(r"^### Unresolved comparison\n\n[^\n]+\n\n", "", text)
     sections = {"lead": []}
@@ -46,36 +87,46 @@ def assess(text, sources, topic=""):
     lead = " ".join(sections["lead"] + sections.get("answer", []))
     comparison = " ".join(sections.get("how the sources compare", []))
     limitations = sections.get("what remains uncertain", [])
-    gap = CITE.sub("", limitations[0]).strip() if limitations else ""
     findings = sections.get("key findings", [])
-    findings_text = [" ".join(re.findall(r"\w+", CITE.sub("", line).casefold())) for line in findings]
+    findings_text = [" ".join(_words(line)) for line in findings]
     unique = {line for line, raw in zip(findings_text, findings) if len(line.split()) >= 3 and references(raw)}
+    checks = {"cited_findings": len(unique) >= 2 and all(references(line) for line in findings)}
+    return lead, comparison, limitations, checks, {"cited_findings": len(unique), "words": len(_words(text))}
+
+
+def assess(text, sources, topic="", *, deep=False):
+    """Check links, breadth and report shape. Neither host diversity nor word count proves accuracy."""
+    parse = _deep_sections if deep else _standard_sections
+    lead, comparison, limitations, criteria, stats = parse(text)
+    gap = CITE.sub("", limitations[0]).strip() if limitations else ""
     ids = references(text)
     available = {i: s for i, s in enumerate(sources, 1) if s.get("excerpt", "").strip() and site(s)}
     cited = [s for i, s in available.items() if i in ids]
     hosts = sorted({site(s) for s in cited})
+    pages = sum(bool(s.get("read")) for s in cited)
     checks = {
-        "no_fallback": not re.search(r"evidence digest|writing step took too long|couldn.t verify the generated report",
-                                     text, re.I),
+        **criteria,
+        "no_fallback": not re.search(r"evidence digest|writing step took too long|couldn.t verify the generated report"
+                                     r"|^#{1,4} (?:partial report|research notes|research limits)\b",
+                                     text, re.I | re.M),
         "cited_answer": bool(references(lead) and len(CITE.sub("", lead).split()) >= 4),
-        "cited_findings": len(unique) >= 2 and all(references(line) for line in findings),
-        "comparison": len(references(comparison)) >= 2 and len(comparison.split()) >= 6,
+        "comparison": len(references(comparison)) >= 2 and len(_words(comparison)) >= 6,
         "limitations": bool(gap and gap.casefold().rstrip("?. ") != topic.casefold().rstrip("?. ")),
         "links": bool(ids) and ids <= available.keys(),
         "multiple_hosts": len(hosts) >= 2,
-        "page_cited": any(s.get("read") for s in cited),
+        "page_cited": pages >= (2 if deep else 1),
     }
     return {
         "failed": [check for check, ok in checks.items() if not ok],
-        "words": len(re.findall(r"\w+", CITE.sub("", text))),
-        "cited_findings": len(unique), "sources": len(sources), "citations": sorted(ids),
+        **stats, "sources": len(sources), "citations": sorted(ids),
         "pages_read": sum(bool(s.get("read")) for s in sources),
-        "pages_cited": sum(bool(s.get("read")) for s in cited), "hosts_cited": hosts,
-        "unresolved": "### Unresolved comparison" in text,
+        "pages_cited": pages, "hosts_cited": hosts,
+        "unresolved": ("### Unresolved comparison" in text or
+                       "The selected evidence did not establish the following comparison details" in text),
     }
 
 
-def export(topic, text, sources):
+def export(topic, text, sources, *, deep=False):
     rows, definitions = [], []
     cited = references(text)
     for i, source in enumerate(sources, 1):
@@ -84,8 +135,9 @@ def export(topic, text, sources):
         rows.append(f"{i}. {link} · {kind}")
         if i in cited and site(source):
             definitions.append(f"[{i}]: {link}")
-    question = re.sub(r"([<>\[\]*_#`])", r"\\\1", topic)
-    return (f"# Fold research\n\n{question}\n\n{text}\n\n## Sources\n\n" + "\n".join(rows)
+    question = re.sub(r"([\\<>\[\]*_#`])", r"\\\1", " ".join(topic.split()))
+    title = "Fold Deep Research" if deep else "Fold research"
+    return (f"# {title}\n\n{question}\n\n{text}\n\n## Sources\n\n" + "\n".join(rows)
             + "\n\nSearch via [Mwmbl](https://developer.mwmbl.org/terms/) · CC BY-NC-SA 4.0\n\n"
             + "\n".join(definitions) + "\n")
 
@@ -107,6 +159,8 @@ def events(job):
 
 def run(directory, name, job):
     start = monotonic()
+    deep = job.get("mode") == "deep"
+    first_text = None
     phases, sources, text, error = [], [], "", ""
     usage = {"searches": 0, "pages": 0}
     try:
@@ -121,6 +175,8 @@ def run(directory, name, job):
                     phases.append({"start_s": elapsed, **progress})
                     print(f"{name} {elapsed:6.1f}s  {progress['label']}", flush=True)
                 sources = event.get("sources", sources)
+                if first_text is None and event.get("text", "").strip():
+                    first_text = elapsed
                 text += event.get("text", "")
                 if event.get("error"):
                     raise RuntimeError(event["error"])
@@ -134,12 +190,13 @@ def run(directory, name, job):
     for phase, end in zip(phases, [p["start_s"] for p in phases[1:]] + [elapsed]):
         phase["duration_s"] = round(end - phase["start_s"], 3)
     result = {"case": name, "job": job, "elapsed_s": elapsed, "usage": usage, "phases": phases,
-              **assess(text, sources, job["topic"])}
+              "first_text_s": first_text, **assess(text, sources, job["topic"], deep=deep)}
     if error:
         result["failed"].append(error)
     if not usage["searches"] or usage["pages"] < result["pages_read"]:
         result["failed"].append("missing usage")
-    (directory / f"{name}.md").write_text(export(job["topic"], text, sources), encoding="utf-8")
+    markdown = export(job["topic"], text, sources, deep=deep)
+    (directory / f"{name}.md").write_text(markdown, encoding="utf-8")
     (directory / f"{name}.sources.json").write_text(json.dumps(sources, indent=2, ensure_ascii=False), encoding="utf-8")
     return result
 
@@ -149,10 +206,13 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--case", action="append", choices=EXAMPLES, help="Repeat to select examples. Default is all.")
     parser.add_argument("--topic", action="append", help="Custom public question. Keep private details out.")
-    parser.add_argument("--searches", type=int, default=2, choices=range(1, 5))
-    parser.add_argument("--pages", type=int, default=4, choices=range(1, 9))
+    parser.add_argument("--deep", action="store_true", help="Run Deep Research and check long-form reports.")
+    parser.add_argument("--searches", type=int, choices=range(1, 5), help="Default 2, or 4 for Deep Research.")
+    parser.add_argument("--pages", type=int, choices=range(1, 9), help="Default 4, or 8 for Deep Research.")
     parser.add_argument("--approve-web", action="store_true", help="Allow the selected budgets per topic on public sites.")
     args = parser.parse_args()
+    args.searches = args.searches or (4 if args.deep else 2)
+    args.pages = args.pages or (8 if args.deep else 4)
     selected = {name: EXAMPLES[name] for name in args.case or []}
     selected.update({f"topic-{i}": q for i, q in enumerate(args.topic or [], 1)})
     selected = selected or EXAMPLES
@@ -170,6 +230,8 @@ def main():
     results = []
     for name, topic in selected.items():
         job = {"topic": topic, "approved": True, "searches": args.searches, "pages": args.pages}
+        if args.deep:
+            job["mode"] = "deep"
         result = run(directory, name, job)
         results.append(result)
         (directory / "summary.json").write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")

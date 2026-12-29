@@ -37,6 +37,17 @@ def passage(source):
 
 
 class ClaimsTests(unittest.TestCase):
+    def test_resource_adjective_does_not_create_a_sender(self):
+        self.assertIsNone(contradiction("The system provides SQL compliance for shared enterprise data.",
+                                        "These systems implement a shared repository of enterprise data."))
+        self.assertTrue(contradiction("Daniel shared the research file with Alice.",
+                                      "Alice shared the research file with Daniel."))
+
+    def test_comparison_negation_is_not_a_negated_description(self):
+        line = "SQLite is not directly comparable to client/server SQL database engines such as PostgreSQL."
+        self.assertIsNone(contradiction("PostgreSQL is a client/server RDBMS emphasizing SQL compliance.", line))
+        self.assertTrue(contradiction("SQLite is directly comparable to client/server SQL database engines.", line))
+
     def test_matching_direction_for_another_subject_cannot_hide_a_reversal(self):
         source = "The trial reduced waste. The pilot increased waste."
         self.assertTrue(contradiction("The trial increased waste.", source))

@@ -3,6 +3,7 @@
 import re
 from asyncio import gather, sleep
 from time import monotonic
+from typing import Literal
 from unicodedata import normalize
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -29,6 +30,7 @@ class ResearchRequest(BaseModel):
     searches: int = Field(ge=1, le=4)
     pages: int = Field(ge=0, le=8)
     approved: bool
+    mode: Literal["standard", "deep"] = "standard"
 
     @field_validator("topic", mode="before")
     @classmethod

@@ -82,6 +82,9 @@ def _clean(text: str) -> str:
     text = re.sub(r"n't\b|\bcannot\b|\bfailed to\b", " not", text)
     text = re.sub(r"\b(?:removes?|eliminates?) (?:the |any )?need for\b", "without", text)
     text = re.sub(r"\bnot only\b", "", text)
+    # "Shared" following a determiner or preposition describes a resource,
+    # whereas "Dana shared the file" is an action with an actor and recipient.
+    text = re.sub(r"\b(a|an|the|for|with|in|of|using|when|where) shared (?=[a-z])", r"\1 communal ", text)
     text = re.sub(r"\b(up|down) (?=(?:by )?\d)", lambda m: "rise " if m[1] == "up" else "fall ", text)
     text = re.sub(r",(?=\d{3}\b)", "", text)
     return _LIST.sub("", text)
@@ -147,6 +150,11 @@ class _Span:
         # fact being summarized. Look for its predicate near the negator.
         for i, token in enumerate(self.words):
             if token not in _NEGATIVE:
+                continue
+            # "A is not comparable to B" negates the comparison, not the
+            # description of B that follows it.
+            if (self.words[i+1:i+3] == ["comparable", "to"] or
+                    self.words[i+1:i+4] == ["directly", "comparable", "to"]) and "comparable" not in words:
                 continue
             if any(w in words or _VERBS.get(w) in verbs for w in self.words[i+1:i+6]):
                 return True

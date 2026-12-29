@@ -61,3 +61,66 @@ test('local Neutrino researches a public comparison and exports its sources', as
   }
   expect(remote).toEqual([])
 })
+
+test('Deep Research streams a long comparison and exports its cited sections', async ({page})=>{
+  test.skip(process.env.FOLD_TEST_DEEP_RESEARCH !== '1', 'Uses the real model and public internet')
+  test.setTimeout(20 * 60_000)
+  const topic = 'How do MLX and Core ML compare for on-device machine learning on Apple silicon?'
+  const button = (name:string)=>page.getByRole('button',{name,exact:true})
+  const remote:string[] = []
+  const jobs:unknown[] = []
+  page.on('request',req=>{
+    if (!req.url().startsWith('http://127.0.0.1:8765/')) remote.push(req.url())
+    if (req.url().endsWith('/api/research')) jobs.push(req.postDataJSON())
+  })
+  await page.goto('/')
+  await button('Research').click()
+  await button('Deep Research').click()
+  await page.getByRole('textbox',{name:'Research topic'}).fill(topic)
+  await expect(button('Approve & start')).toBeEnabled()
+  await page.screenshot({path:'../.tools/deep-research-approval.png'})
+  await button('Approve & start').click()
+  const status=page.locator('.researchStatus')
+  await expect(status).toContainText('Deep Research')
+  const first=page.locator('.markdown .cite').first()
+  await expect(first.or(page.locator('.error')).first()).toBeVisible({timeout:20*60_000})
+  await expect(first).toBeVisible()
+  await expect(button('Stop')).toBeVisible()
+  console.log('First section',await page.getByRole('timer').innerText())
+  await page.screenshot({path:'../.tools/deep-research-writing.png'})
+  await expect(button('Stop')).toHaveCount(0,{timeout:20*60_000})
+  console.log('Final result',await page.getByRole('timer').innerText(),await page.locator('.activity ol').textContent())
+  await expect(status).toBeInViewport()
+  await page.screenshot({path:'../.tools/deep-research-report.png'})
+  await first.click()
+  const preview=page.getByRole('dialog',{name:/Source \d+/})
+  await expect(preview.getByLabel('Selected text')).not.toBeEmpty()
+  await expect(preview.getByRole('link')).toHaveAttribute('href',(await first.getAttribute('href'))!)
+  await page.keyboard.press('Escape')
+  const download=page.waitForEvent('download')
+  await page.getByRole('button',{name:/^Download (partial )?report$/}).click()
+  const result=await download
+  await result.saveAs('../.tools/deep-research-report.md')
+  const md=await readFile(await result.path(),'utf8')
+  const body=md.split('## Sources')[0]
+  expect(jobs).toEqual([{topic,mode:'deep',searches:4,pages:8,approved:true}])
+  expect(remote).toEqual([])
+  expect(body).toContain(topic)
+  expect(body).not.toMatch(/^# Fold Deep Research · Incomplete|^## Evidence digest|^### Research limits$/im)
+  expect(body).toContain('### Executive summary')
+  expect(body).toContain('### How the sources compare')
+  expect(body).toContain('### What remains uncertain')
+  const gap = body.split('### What remains uncertain')[1].replace(/\[\d+\]/g,'').trim().split('\n')[0]
+  expect(gap.trim()).not.toBe(topic)
+  expect(body.match(/^### /gm)?.length).toBeGreaterThanOrEqual(6)
+  expect(body.replace(/\[\d+\]/g,'').match(/\w+/g)?.length).toBeGreaterThanOrEqual(500)
+  const links=await page.locator('.sources a').evaluateAll(all=>all.map(a=>a.getAttribute('href')))
+  const cited=new Set([...body.matchAll(/\[(\d+)\]/g)].map(m=>Number(m[1])))
+  expect(cited.size).toBeGreaterThanOrEqual(2)
+  for (const id of cited) {
+    expect(links[id-1]).toMatch(/^https:\/\//)
+    expect(md).toContain('['+id+']: <'+links[id-1]+'>')
+  }
+  await page.getByLabel('Jump to report section').selectOption({label:'How the sources compare'})
+  await expect(page.getByRole('heading',{name:'How the sources compare'})).toBeInViewport()
+})

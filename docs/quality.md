@@ -42,7 +42,7 @@ Set `FOLD_TEST_VOICE=1` for the installed Whisper tests. The browser suite has a
 
 Fold can plan simple queries and rank direct matches without a model call. It can read two different sites at once. Attempts still count against the approved budget, including failed pages. Only selected evidence goes to the local writer. Fold checks each claim against its cited passages and can omit a failed secondary finding while keeping the supported report. A rejected draft or a stalled writer can still produce labeled research notes.
 
-The local writing step starts with a 135-second deadline. If the first draft needs correction, **Revising report** appears and Fold makes one more local attempt with the same evidence. It can extend the writing deadline by up to 40 seconds for that correction. Planning and browsing take additional time. You can stop the run at any point.
+For **Short report**, the local writing step starts with a 135-second deadline. If the first draft needs correction, **Revising report** appears and Fold makes one more local attempt with the same evidence. It can extend the writing deadline by up to 40 seconds for that correction. Planning and browsing take additional time. You can stop the run at any point.
 
 The [research benchmark](../scripts/research_benchmark.py) exercises the installed model, search worker and public websites. With Fold running and idle, use the following command for three public topics. Each has a maximum of two searches and four page reads.
 
@@ -61,6 +61,35 @@ In one consecutive run on a 16 GB M4 with Neutrino-2, all three topics produced 
 | SQLite vs PostgreSQL for a small web app | 64 s | 4 | 3 |
 | MLX vs Core ML on Apple silicon | 119 s | 5 | 3 |
 | How heat pumps work in cold climates | 137 s | 3 | 3 |
+
+## Deep Research
+
+Open **Research → Deep Research**, enter a public topic and review the limits before **Approve & start**. The default allows up to four searches and eight page attempts. Choose a smaller budget or adjust either limit independently. Failed reads count. Your files, project memory and chat history stay out of public searches.
+
+Fold first collects evidence and assigns each source a number. The local model then writes an executive summary and outlines the report. Each section gets its own selection of passages, with a preference for new details. The final pass compares sources and identifies an open question. The writing passes cannot browse. Allow several minutes and keep the tab open.
+
+<img src="previews/deep-research.png" alt="Fold showing a cited executive summary while it writes the first of four sections" width="720">
+
+You can read each checked section as it arrives, inspect a numbered citation without leaving Fold and use **Jump to…** to navigate the report. **Stop** keeps completed sections in the tab. Use **Download partial report** to keep an interrupted result. A new run requires a new approval.
+
+Fold gives each writing pass up to 150 seconds and allows up to two local repairs across the entire report. It checks source IDs, numbers and wording against the passages used for that section. It can discard unsupported paragraphs, flag missing sections or return research notes if the evidence is thin. These checks can miss errors. Inspect the cited text before relying on a finding.
+
+To repeat the live tests on an idle Mac, start Fold and run either command from the project folder. Both use public websites. The first runs the three benchmark questions above. The second runs the MLX comparison in a browser and checks progressive display, citation previews, navigation and Markdown export.
+
+```sh
+.venv/bin/python -B scripts/research_benchmark.py --deep --approve-web
+(cd web && FOLD_TEST_DEEP_RESEARCH=1 npm test -- research-live.spec.ts -g 'Deep Research')
+```
+
+The deep benchmark requires at least 500 words of distinct cited prose, three body sections of at least 60 words each, a summary, source comparison and limitations. It checks for two cited pages on different hosts and rejects partial reports. These are test criteria for the sample topics. Fold should produce a shorter answer when the evidence is limited.
+
+These are individual live runs during development on a 16 GB M4 with Neutrino-2. The database and heat pump tests used the local API. The MLX test used the browser. Times include browsing. Word counts cover the cited summary, body and source comparison.
+
+| Topic | First text | Finished | Words | Pages cited |
+| --- | ---: | ---: | ---: | ---: |
+| SQLite vs PostgreSQL for a small web app | 27 s | 3 min 12 s | 1,065 | 4 |
+| How heat pumps work in cold climates | 26 s | 3 min 16 s | 1,154 | 6 |
+| MLX vs Core ML on Apple silicon | 28 s | 3 min 1 s | 941 | 4 |
 
 ## Five-person usability pilot
 

@@ -1,6 +1,6 @@
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Children, useState, type ReactNode } from 'react'
+import { Children, useMemo, useState, type ReactNode } from 'react'
 import { CitationPreview, type Citation } from './Research'
 import type {Source, ProjectContext} from './client'
 
@@ -31,7 +31,7 @@ function CitationLink({source,id,research}:{source:Source; id:string; research?:
 }
 
 // Links only come from numbered worker results. Keep model-authored URLs inert.
-export default function FormattedReply({answer, sources, research, passages, showPassage}:Props) {
+function makeComponents({sources, research, passages, showPassage}:Omit<Props,'answer'>):Components {
   function citations(children:ReactNode) {
     if (!sources?.length && !passages?.length) return children
     return Children.map(children, child => typeof child !== 'string' ? child :
@@ -47,7 +47,7 @@ export default function FormattedReply({answer, sources, research, passages, sho
         })
       }))
   }
-  return <Markdown remarkPlugins={[remarkGfm]} skipHtml components={{
+  return {
     p: ({children}) => <p>{citations(children)}</p>,
     li: ({children, className}) => <li className={className}>{citations(children)}</li>,
     td: ({children}) => <td>{citations(children)}</td>,
@@ -56,5 +56,12 @@ export default function FormattedReply({answer, sources, research, passages, sho
     img: ({alt}) => <span>{alt}</span>,
     a: ({children}) => <span>{children}</span>,
     table: ({children}) => <div className="tableWrap"><table>{children}</table></div>,
-  }}>{answer}</Markdown>
+  }
+}
+
+export default function FormattedReply({answer, sources, research, passages, showPassage}:Props) {
+  // Keep the citation dialog and keyboard focus intact as new sections arrive.
+  const components = useMemo(()=>makeComponents({sources, research, passages, showPassage}),
+    [sources, research, passages, showPassage])
+  return <Markdown remarkPlugins={[remarkGfm]} skipHtml components={components}>{answer}</Markdown>
 }

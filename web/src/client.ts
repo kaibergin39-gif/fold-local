@@ -6,7 +6,7 @@ export type WebRequest = {kind: 'search' | 'page'; value: string}
 export type Source = {title: string; url: string; excerpt: string; read?: boolean; pageText?: string; writerExcerpt?: string}
 export type Depth = 'brief' | 'balanced' | 'detailed'
 export type Budget = {searches:number; pages:number}
-export type ResearchJob = Budget & {topic:string}
+export type ResearchJob = Budget & {topic:string; mode?:'deep'}
 export type ImageOptions = {
   shape: 'square' | 'landscape' | 'portrait'
   size: 'draft' | 'standard' | 'large'
@@ -110,7 +110,9 @@ export function sameScope(t: Turn, scope?: ChatScope) {
 
 // Use this same subset for the snapshot body, its suggested title and the save button.
 export function snapshotTurns(chat: Chat) {
-  return chat.turns.filter(t => sameScope(t,chat.project) && t.answer.trim() && !t.error)
+  // Deep Research publishes readable sections before the report is finished.
+  return chat.turns.filter(t => sameScope(t,chat.project) && t.answer.trim() && !t.error &&
+    (!t.researchTiming || t.researchTiming.end !== undefined))
 }
 
 async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
@@ -121,7 +123,7 @@ async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
     // Nothing from other turns, local files or the private draft goes to the research API.
     const {topic, searches, pages} = research
     return post('/api/research', {
-      headers, signal, body: JSON.stringify({topic, searches, pages, approved:true}),
+      headers, signal, body: JSON.stringify({topic, searches, pages, approved:true, mode:research.mode}),
     })
   }
   if (mode === 'image' && options) {
