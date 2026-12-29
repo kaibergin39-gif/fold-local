@@ -1,3 +1,4 @@
+import { track } from './activityLog'
 import { useEffect, useRef, useState } from 'react'
 import { DownloadSimpleIcon, FileAudioIcon, MicrophoneIcon, NotePencilIcon, ShieldCheckIcon, StopIcon } from '@phosphor-icons/react'
 import { clock, maxBytes, maxSeconds, transcribe, type Segment } from './VoiceAudio'
@@ -95,6 +96,7 @@ export function VoicePanel({close,insert,capacity=24000,actions,actionLimit=0}:P
     // server becomes unavailable. Never persist it in browser storage.
     unsaved.current = blob instanceof File ? null : blob
     setStage('processing'); setError(''); setStatus('Reading audio in this tab')
+    const finish=track({action:'voice',attachment:blob instanceof File})
     try {
       await transcribe(blob,language,controller.signal,setStatus,(seconds,total) => setProgress({seconds,total}),
         s => {
@@ -104,7 +106,9 @@ export function VoicePanel({close,insert,capacity=24000,actions,actionLimit=0}:P
       if (!segments.current.length) throw new Error('No speech detected. Check the recording and try again.')
       unsaved.current = null
       setStatus('Transcript ready')
+      finish('completed')
     } catch (e) {
+      finish(controller.signal.aborted?'stopped':'failed')
       if (controller.signal.aborted) return
       setError((e as Error).message)
       setStatus('Partial transcript')

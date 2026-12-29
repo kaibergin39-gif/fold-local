@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, BookOpenIcon, CaretDownIcon, CheckIcon, FloppyDiskIcon,
+import { CalendarPlusIcon, GlobeIcon, ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, BookOpenIcon, CaretDownIcon, CheckIcon, FloppyDiskIcon,
   LockSimpleIcon, PencilSimpleIcon, PlayIcon, PlusIcon, SquareIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { Canvas, Palette, fitOptions } from './AgentCanvas'
 import { Inspector, Permissions, Running } from './AgentInspector'
@@ -14,10 +14,13 @@ import { command, hasSession, type ProjectChoices } from './projectApi'
 import { listSkills, type Skill } from './skillApi'
 import { listFlows, saveFlow, deleteFlow, type StoredFlow } from './agentStorage'
 import { Modal } from './panels'
+import { AgentSchedule } from './AgentSchedule'
+import AgentInbox from './AgentInbox'
+import { trackAgent } from './activityLog'
 import './agentMode.css'
 
 type Props={draft:string;busy:boolean;defaults:Skill[];custom:Skill[];close:()=>void;openDraft:(text:string)=>void}
-type Dialog='library'|'save'|'unlock'|'discard'|'branch'
+type Dialog='schedule'|'inbox'|'library'|'save'|'unlock'|'discard'|'branch'
 const compact=()=>window.matchMedia('(max-width: 850px)').matches
 function inputsFor({graph,sample}:Template) {
   return {source:sample,tools:Object.fromEntries(graph.steps.filter(s=>s.kind==='tool').map(s=>[s.id,initialTool(s.tool)]))}
@@ -229,6 +232,14 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
     } catch (e) {if (!controller.signal.aborted) setIssue((e as Error).message)}
     finally {loading.current=null;setWriting(false)}
   }
+  function schedule() {
+    const fault=preflight(graph,inputs)
+    setPalette(false)
+    if (fault) {select(fault.id);setIssue(fault.error);return}
+    const tab=graph.steps.find(s=>s.skills.some(id=>id.startsWith('tab/')))
+    if (tab) {select(tab.id);setIssue('Replace tab-only skills with library skills before scheduling.');return}
+    setIssue('');setDialog('schedule')
+  }
   function preview() {
     const fault=preflight(graph,inputs)
     setPalette(false)
@@ -246,11 +257,13 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
     const controller=new AbortController()
     const {signal}=controller
     runner.current=controller
-    const timer=setTimeout(()=>controller.abort('Time limit reached. Try a shorter workflow.'),600000)
+    const timer=setTimeout(()=>controller.abort('Time limit reached. Try a shorter workflow.'),graph.steps.some(s=>s.kind==='research')?1800000:600000)
+    const log=trackAgent(graph,inputs.project?.memory,name)
     setRunning(true)
     try {
       const result=await execute(graph,inputs,signal,{
         update:row=>{
+          log.step(row)
           if (!signal.aborted) setTrace(prev=>[...prev.filter(r=>r.id!==row.id),row])
         },
         pause:request=>new Promise((resolve,reject)=>{
@@ -267,8 +280,10 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
         }),
       })
       signal.throwIfAborted()
+      log.finish('completed')
       setOutput(result)
     } catch (e) {
+      log.finish(signal.aborted?'stopped':'failed')
       const message=signal.aborted?typeof signal.reason==='string'?signal.reason:'Stopped. No further steps will run.':(e as Error).message
       setTrace(prev=>prev.map(t=>t.status==='running'?{...t,status:'error',message:'Stopped'}:t))
       setError(message)
@@ -314,6 +329,7 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
             <BookOpenIcon/><span>Library</span><CaretDownIcon size={13}/>
           </button>
           <button className="agPlain" aria-label="Save workflow" title="Save workflow" onClick={showSave}><FloppyDiskIcon/><span>Save</span></button>
+          <button className="agPlain" aria-label="Schedule workflow" title="Schedule or run in background" onClick={schedule} disabled={reading}><CalendarPlusIcon/><span>Schedule</span></button>
           <button className="agPrimary" onClick={preview} aria-label="Run workflow" disabled={busy||reading} title={busy?'Wait for the current response to finish.':'Review and run'}>
             <PlayIcon weight="fill" size={15}/>Run<span> workflow</span>
           </button>
@@ -342,13 +358,14 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
       </section>}
     </div>
     <div className="agStatus">
-      <LockSimpleIcon size={15}/><span>On this Mac</span><span className="agStat">{graph.steps.length} nodes</span>
+      {graph.steps.some(s=>s.kind==='web'||s.kind==='research')?<><GlobeIcon size={15}/><span>Online steps</span></>:<><LockSimpleIcon size={15}/><span>On this Mac</span></>}<span className="agStat">{graph.steps.length} nodes</span>
       {!dialog && status?<span className="truncate" role={issue?'alert':'status'}>{status}</span>:
         <span className="truncate">{editing?'Drag between dots to connect nodes.':running?'Following the highlighted path.':'Review the steps on the canvas.'}</span>}
       <span className="agSaveState">{dirty?'Unsaved changes':savedId?'Saved in vault':'Template'}</span>
     </div>
-    {dialog && <Modal heading={{library:'Workflow library',save:'Save workflow',unlock:'Unlock vault',discard:'Leave this workflow?',branch:'Choose a branch'}[dialog]}
-      wide={false} close={dismiss}>
+    {dialog==='inbox' && <Modal heading="Agent Inbox" close={dismiss} wide><AgentInbox/></Modal>}
+    {dialog && dialog!=='inbox' && <Modal heading={{schedule:'Schedule workflow',library:'Workflow library',save:'Save workflow',unlock:'Unlock vault',discard:'Leave this workflow?',branch:'Choose a branch'}[dialog]}
+      wide={dialog==='schedule'} close={dismiss}>
       <div className="agDialog">
         {issue && <p role="alert">{issue}</p>}
         {dialog==='library' && <>
@@ -377,6 +394,7 @@ function Editor({draft,busy,defaults,custom,close,openDraft}:Props) {
             <button disabled={writing||!saveName.trim()} className="agPrimary" onClick={()=>void store('save')}><CheckIcon size={15}/>Save in vault</button>
           </div>
         </>)}
+        {dialog==='schedule' && (locked?unlockForm:<AgentSchedule {...{name,graph,inputs,writing,setWriting}} open={()=>setDialog('inbox')}/>)}
         {dialog==='unlock' && unlockForm}
         {dialog==='discard' && <>
           <p>{running?'This will stop the current run. ':''}Unsaved edits, inputs and run history will be cleared.</p>

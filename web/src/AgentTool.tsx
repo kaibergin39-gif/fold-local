@@ -57,7 +57,7 @@ export async function runAgentTool(value:AgentToolValue,signal:AbortSignal,revie
   signal.throwIfAborted()
   await review(preview(call))
   signal.throwIfAborted()
-  const {result}=await request<{result:string}>('run',{tab:session,ticket,call,decision:'once'},signal)
+  const {result}=await request<{result:string}>('run',{tab:session,ticket,call,decision:'once'},signal,false)
   signal.throwIfAborted()
   if (!result) throw new Error('The local tool returned no result.')
   const names=Array.isArray(call.files) ? call.files.map(f=>f.name) :

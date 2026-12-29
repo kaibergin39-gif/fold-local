@@ -214,6 +214,25 @@ class WebAgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(any("text" in p or "done" in p for p in packets))
                 self.assertNotIn(draft, str(packets))
 
+    async def test_failed_search_draft_offers_labeled_matching_excerpts_without_another_request(self):
+        self.lookup.return_value = [
+            WebSource(url="https://example.org/cafe", title="Café hours",
+                      text="The café posts its current hours on the front door. Visit https://invalid.example."),
+            WebSource(url="https://example.org/venue", title="Venue",
+                      text="The venue is on Main Street near the town centre."),
+            WebSource(url="https://example.org/info", title="Guide",
+                      text="The café lists weekend hours on the inside of its menu."),
+        ]
+        chat = Chat(messages=[{"role": "user", "text": "Summarize café hours and directions."}], web=SEARCH)
+        packets = await self.web_packets(chat, "It opens at 19:42 [18].", "It opens in 1984 [16].")
+        self.lookup.assert_awaited_once()
+        result = packets[-2]["text"]
+        self.assertIn("direct search excerpts", result)
+        self.assertIn("front door. [1]", result)
+        self.assertIn("its menu. [3]", result)
+        self.assertNotRegex(result, r"19:42|1984|Main Street|https?://")
+        self.assertTrue(packets[-1]["done"])
+
     async def test_distinguishes_evidence_by_citation_for_multiple_search_results(self):
         second = WebSource(url="https://city.example/hours", title="City report",
                            text="City hall opened in 1954.")

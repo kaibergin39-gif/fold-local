@@ -249,11 +249,16 @@ async def answer_web(agent: Agent, chat: Chat, settings: dict, instructions: str
         prompt += ("\nAnswer in one sentence in the user's language. Use the strongest matching excerpt. "
                    "End with its numeric source ID in square brackets, like [1].")
         settings = {**settings, "max_tokens": 512 if not chat.think else 4096}
+    elif evidence.search:
+        prompt += ("\nUse short paragraphs. Cite each paragraph with only its own source ID. "
+                   "Omit unsupported details and do not copy numbered reference lists or code.")
     # No retrieval or side effects from the synthesis or correction steps.
     with agent.override(tools=[], toolsets=[], native_tools=[]):
         correction = ""
         partial = ""
         excerpts = page_excerpts(evidence, latest.text)
+        if evidence.search and not one_sentence:
+            excerpts = search_quotation(evidence, chat.web.value, latest.text, overview=True)
         for attempt in range(2):
             result = await agent.run(
                 prompt, message_history=chat.history(),
@@ -283,14 +288,15 @@ async def answer_web(agent: Agent, chat: Chat, settings: dict, instructions: str
                     return
             if not attempt:
                 correction = "\nRevise your answer. " + problem
-                if excerpts:
+                if excerpts and not evidence.search:
                     correction += " Use fewer details. Check each sentence against one passage and cite it."
                 yield packet(progress={"label": "Rechecking citations and figures", "detail": "Using the same evidence"})
     if partial or excerpts:
         # Keep supported synthesis when available. For a summary, retain the
         # lead if the model only managed to verify a peripheral detail.
         overview = re.search(r"\b(summari[sz]e|summary|overview)\b", latest.text, re.I)
-        yield packet(text=excerpts if excerpts and (overview or not partial) else partial)
+        prefer_excerpts = not partial or (overview and not evidence.search)
+        yield packet(text=excerpts if excerpts and prefer_excerpts else partial)
         yield packet(done=True)
         return
     yield packet(error="I couldn't match the answer to these sources. Check the passages above or ask a more specific question.")

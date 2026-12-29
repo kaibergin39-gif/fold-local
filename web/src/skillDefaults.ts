@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useState} from 'react'
 import {hasSession} from './projectApi'
 import {listSkills, saveSkillDefaults, type Skill} from './skillApi'
+import {logged} from './activityLog'
 
 // Only public, bundled IDs are stored by the browser. Empty slots preserve the
 // order of mixed selections without disclosing any saved skill names or IDs.
@@ -91,11 +92,13 @@ export function useSkillDefaults(warn:(message:string)=>void) {
   const limited = active.length < slots.filter(present).length
 
   async function save(skills:Skill[],signal:AbortSignal) {
-    const ids = skills.map(s=>s.id).filter(savedSkill)
-    if (hasSession() || ids.length) await saveSkillDefaults(ids,signal)
-    signal.throwIfAborted()
-    setSlots(skills)
-    if (!persist(skills)) warn('Browser storage is unavailable. Built-in defaults will only last in this tab.')
+    await logged({action:'skills',intent:'update',skills:skills.length},async()=>{
+      const ids = skills.map(s=>s.id).filter(savedSkill)
+      if (hasSession() || ids.length) await saveSkillDefaults(ids,signal)
+      signal.throwIfAborted()
+      setSlots(skills)
+      if (!persist(skills)) warn('Browser storage is unavailable. Built-in defaults will only last in this tab.')
+    },signal)
   }
 
   function forget(id:string) {

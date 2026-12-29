@@ -1,0 +1,78 @@
+dialog.wide:has(.ibMail) {width:min(960px,calc(100% - 24px))}
+.ibMail,.ibSchedule,.ibJob,.ibSettings {font-size:13px;overflow-wrap:anywhere;line-height:1.55}
+.ibMail {display:flex;flex-direction:column;height:min(638px,calc(90dvh - 106px));min-height:250px;gap:14px}
+.ibMail p,.ibSchedule p,.ibMail small {font-size:13px;line-height:1.55;color:var(--muted);margin:5px 0}
+.ibMail :is(h3,strong,b),.ibSchedule :is(strong,b) {font-weight:580;color:var(--ink)}
+.ibMail h3 {font-size:17px;line-height:1.35;letter-spacing:-.02em}
+.ibMail [role=alert],.ibDanger {color:var(--danger)}
+.ibTabs,.ibRow,.ibActions,.ibCheck,.ibSchedule strong,.ibSearch {display:flex;align-items:center;gap:8px;min-width:0}
+.ibTabs {border-bottom:1px solid var(--border);gap:17px}
+.ibTabs button {position:relative;padding:6px 2px 12px;color:var(--muted);border-radius:0}
+.ibTabs button:last-child {margin-left:auto;padding-inline:5px}
+.ibTabs button:hover:enabled {color:var(--ink);background:transparent}
+.ibTabs button[aria-pressed=true] {color:var(--accent)}
+.ibTabs button[aria-pressed=true]:after {content:"";position:absolute;bottom:-1px;left:0;right:0;height:2px;background:var(--accent)}
+.ibRow {justify-content:space-between}
+.ibSplit {display:grid;grid-template-columns: minmax(230px,32%) minmax(0,1fr);flex:1;min-height:0}
+.ibList {display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0;padding-right:15px;border-right:1px solid var(--border)}
+.ibSearch,.ibList select,.ibDraft {font:inherit;background:var(--bg);color:var(--text);border-radius:9px;border:1px solid var(--outline);padding:8px 10px;width:100%;min-width:0}
+.ibSearch input {flex:1;outline:none;min-width:0}
+.ibSearch:focus-within,.ibDraft:focus {outline:1.5px solid var(--accent)}
+.ibList select {padding:6px 8px;cursor:pointer}
+.ibRows,.ibDetail,.ibJobs {overflow-y:auto;overscroll-behavior:contain}
+.ibRows {padding:4px 2px;display:flex;flex-direction:column;gap:4px}
+.ibRows button {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;text-align:left;white-space:normal;padding:11px;width:100%;font-weight:400}
+.ibRows button[aria-pressed=true] {background:var(--tint)}
+.ibRows button:focus-visible {outline-offset:-1px}
+.ibSnippet {font-size:12px;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.45}
+.ibRows i {background:var(--accent);height:7px;width:7px;border-radius:50%;flex:none}
+.ibTag {font-size:11.5px;color:var(--muted);background:var(--soft);border-radius:6px;padding:2px 7px;font-weight:510;white-space:nowrap}
+.ibRows time {font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ibTag.wait {background:#fff0d9;color:#96530a}
+.ibTag.done {background:#e1f6ec;color:#116548}
+.ibTag.running {background:var(--tint);color:var(--accent)}
+.ibTag.failed {color:var(--danger)}
+[data-theme=dark] .ibTag.wait {background:#3d301d;color:#ffc57c}
+[data-theme=dark] .ibTag.done {background:#163734;color:#82debe}
+.ibDetail {padding:6px 8px 6px 22px;min-width:0}
+.ibDetail small {display:block;margin:4px 0 15px;font-size:12px}
+.ibDetail .ibNotice {white-space:pre-wrap;color:var(--text);margin:12px 0}
+.ibDetail .markdown {font-size:14px;line-height:1.65}
+.ibDetail .markdown p {font-size:inherit;color:var(--text);margin:10px 0;line-height:1.65}
+.ibDetail .markdown :is(h1,h2,h3) {font-size:16px;margin:18px 0 6px}
+.ibText {white-space:pre-wrap;background:var(--soft);border-radius:9px;padding:14px;max-height:42dvh;overflow:auto;user-select:text}
+.ibDraft {resize:vertical;height:min(34dvh,310px);min-height:125px;line-height:1.6}
+.ibEmpty {height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--muted)}
+.ibEmpty strong {font-size:15px;margin-top:12px}
+.ibBack {display:none;margin-bottom:16px}
+.ibActions {flex-wrap:wrap;margin-top:14px;gap:6px}
+.ibActions button {border:1px solid var(--outline);min-height:33px;padding:5px 10px;gap:6px}
+.ibActions .ibPrimary {border-color:transparent;background:var(--blue);color:white}
+.ibActions .ibPrimary:hover:enabled {background:#1f49b4}
+.ibHistory,.ibJob {margin-top:19px;border-top:1px solid var(--border);padding:16px 0 0}
+.ibHistory>div {padding:9px 0}
+.ibMail summary,.ibSchedule summary {font-weight:500;cursor:pointer;color:var(--accent);font-size:13px;padding:3px 0}
+.ibSettings,.ibSchedule section {padding:14px 16px;background:var(--soft);border-radius:10px}
+.ibJob {margin:14px 0 0;padding:14px 2px 0}
+.ibJob strong {font-size:15px}
+.ibCheck {font-weight:520;align-items:baseline;color:var(--ink);cursor:pointer}
+.ibCheck input {margin:0;accent-color:var(--blue);flex:none}
+.ibTime {display:flex;gap:12px;flex-wrap:wrap}
+.ibTime label {flex:1 1 190px}
+.ibSchedule {display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.ibSchedule section {display:grid;gap:6px}
+.ibRequests {padding:0;list-style:none;margin:7px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ibRequests li {border-left:2px solid var(--outline);padding-left:12px;margin:6px 0}
+@media(max-width:680px) {
+  .ibSplit {display:flex;flex-direction:column}
+  .ibList {padding:0;border:none}
+  .ibSelected .ibList,.ibSplit:not(.ibSelected) .ibDetail {display:none}
+  .ibDetail {padding:5px 2px}
+  .ibBack {display:inline-flex}
+  .ibRows button {padding:12px}
+}
+
+.ibSources {margin:9px 0}
+.ibSources a {display:block;color:var(--accent);line-height:1.55;padding:5px 0;text-decoration:none}
+.ibSources a:hover {text-decoration:underline}
+.ibSources span {font-size:12px;color:var(--muted);margin-left:7px}

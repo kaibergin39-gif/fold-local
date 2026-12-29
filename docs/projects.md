@@ -73,6 +73,8 @@ Open **Schedules**, choose a project and select **New task**. Enter the local st
 | Ask the project | Searches the current library and saves a cited answer at each run. |
 | Meeting follow-up, Write a brief, Edit a draft | Runs the chosen [workflow](workflows.md) on the saved input text. It never sends the result. |
 
+For node-based workflows, use [Agent mode → Schedule](agent-mode.md#schedule-a-workflow) and review **Agent Inbox**. These snapshots share the same vault and auto-lock setting. Deleting a project removes its dependent agent schedules and runs. Editing memory or removing a source cancels unfinished runs for that project and removes results that used the changed item. Independent snapshots of pasted text or file inputs are separate copies. Remove them in **Agent Inbox → Schedules** and delete any associated results separately.
+
 **Run now** keeps a future scheduled time. Running an enabled task that is already due counts as that occurrence. **Pause** also stops an active task. **Resume** permits one overdue run. Deleting a task removes its results.
 
 Leave Fold running on an awake Mac. If you need tasks to keep running beyond the idle timeout, explicitly enable **Keep vault unlocked for background tasks**. The vault will stay unlocked in the local server across all projects, even if you close the browser. The browser still needs a passphrase after its own token expires. **Lock** or stopping Fold clears the override. If the Mac sleeps or Fold is stopped or locked, one overdue run per task catches up when available. Jobs use the Mac’s local time zone. No login item, wake timer, system notification, external message or remote service is configured.

@@ -16,7 +16,9 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 | [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export CSV, save selected tasks in an encrypted project, set reminders and draft follow-ups. |
 | [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open citations to check the original text. |
 | [Web and research](docs/previews/research-report.png) | Search or read a public page. Choose a [short report](docs/research-example.md) or [Deep Research](docs/quality.md#deep-research), approve a browsing budget, inspect citations and export Markdown. |
-| [Agent mode](docs/agent-mode.md) | Build and save visual workflows. Connect local models, MCP tools, projects and skills with decisions and human review. |
+| [Agent mode](docs/agent-mode.md) | Connect local models, MCP tools, projects and skills with web browsing, Deep Research, decisions and human review. |
+| [Agent Inbox](docs/agent-mode.md#schedule-a-workflow) | Schedule a workflow, review pending requests and search results from background runs. |
+| [Activity log](docs/agent-mode.md#activity-log) | Search by action, tool, date or outcome. Keep activity in this tab or enable encrypted history. |
 | [Workflows](docs/workflows.md) | Run specialist agents to draft a meeting follow-up, write a brief or edit a document. Inspect progress, source checks and built-in quality tests. |
 | [MCP connectors](#mcp-connectors) | Run 13 read-only tools in chat. Compare Excel sheets and documents, read scans, plan meetings and export Word or PowerPoint files. |
 | [Schedules](docs/projects.md#schedule-an-offline-task) | Run reminders, project questions or workflows once, daily or weekly while your Mac is awake, Fold is running and the vault is unlocked. |
@@ -65,7 +67,11 @@ Open **Agent mode** in the sidebar and choose **Run workflow → Approve and run
 
 [![Fold’s node editor showing meeting notes branching into a follow-up email or a recap](docs/previews/agent-mode.png)](docs/previews/agent-mode.png)
 
-Choose **Library** for more examples or a blank canvas. Click an action to insert it after the selected node, or drag between dots to connect nodes. **Save** encrypts the workflow in your vault. Run inputs, project access and approvals stay out of the template. See the [node editor guide](docs/agent-mode.md).
+Choose **Library → Web briefing** to summarize a public page, or **Deep Research report** to compare sources and review a cited draft. Edit the online node and approve its request when prompted. Only the public field guides online requests. Files and earlier steps stay on your Mac.
+
+**Save** encrypts a reusable template without run inputs or approvals. **Schedule** saves a separate encrypted copy with the inputs. Keep Fold running on an awake Mac with the vault unlocked. Open **Agent Inbox** for decisions, approvals and results. See the [node editor guide](docs/agent-mode.md).
+
+**Activity log** searches actions, tools, dates, labels and outcomes. History stays in the tab by default. Choose **Encrypted** to keep future activity, including background runs, or **Paused** to stop logging. **Include task titles** is a separate opt-in that can save private text. See [what gets recorded](docs/agent-mode.md#activity-log).
 
 ## Skills
 
@@ -103,7 +109,7 @@ Fold includes three local Model Context Protocol (MCP) servers. Try **“Compare
 
 **Save important chats to a project before refreshing or closing the tab.** Unsaved chats disappear. Keep your vault passphrase safe. Fold has no password recovery.
 
-Model inference stays on your Mac. When you approve **Web** or **Research**, Fold sends queries to Mwmbl or requests pages from public websites. Keep private details out of the web field and research topic. Fold excludes project context from these requests.
+Model inference stays on your Mac. When you approve **Web** or **Research**, Fold sends queries to Mwmbl or requests pages from public websites. Keep private details out of the web field and research topic. Fold excludes project context from these requests. A schedule can repeat its fixed public requests without prompting if you explicitly approve that access.
 
 Optional [Crossref and GitHub lookups](docs/connectors.md#optional-apps) also use the internet. Those services see your IP address and the identifiers or search terms you approve.
 

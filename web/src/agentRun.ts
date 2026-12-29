@@ -1,15 +1,16 @@
-import { applyPacket, reply, type Turn } from './client'
+import { applyPacket, reply, type Budget, type Turn } from './client'
 import { type ChatScope, hasSession } from './projectApi'
 import { stream } from './Workflows'
 import { runAgentTool, toolProblem, toolNumber, type AgentToolValue } from './AgentTool'
-import { type Graph, type Port, type Step, path, validate, maxSteps } from './agentGraph'
+import { type Graph, type Port, type Step, firstStep, path, validate, maxSteps } from './agentGraph'
 import type { Skill } from './skillApi'
+import { onlineIssue, onlineRequest, onlineResult, type WebReference } from './agentOnline'
 
 export type Inputs = {
   source:string; tools:Record<string,AgentToolValue>; skills:Skill[]; project?:ChatScope
 }
-export type Trace = {id:string;status:'running'|'done'|'error'; message:string; output?:string; evidence?:string; via?:Port}
-export type Pause = {kind:'choice'|'review'|'tool'; title:string; text:string; detail:string}
+export type Trace = {id:string;status:'running'|'done'|'error'; message:string; output?:string; evidence?:string; via?:Port; sources?:WebReference[]; usage?:Budget}
+export type Pause = {kind:'choice'|'review'|'tool'|'online'; title:string; text:string; detail:string}
 type Callbacks = {
   update:(entry:Trace)=>void
   pause:(request:Pause)=>Promise<string>
@@ -30,8 +31,15 @@ export function preflight(graph:Graph,inputs:Inputs) {
   for (const s of graph.steps) {
     const fail=(error:string)=>({id:s.id,error})
     if (!s.title.trim()) return fail('Name this node before running.')
-    if (s.kind==='start' && !inputs.source.trim() && !graph.steps.some(n=>n.kind==='tool' && !n.incoming && n.id===path(graph,s.id,'next')))
-      return fail('Add text or attach a document at the input node.')
+    if (s.kind==='start' && !inputs.source.trim()) {
+      const first=firstStep(graph)
+      if (!first || (first.kind!=='web' && first.kind!=='research' && !(first.kind==='tool' && !first.incoming)))
+        return fail('Add text or attach a document at the input node.')
+    }
+    if (s.kind==='web' || s.kind==='research') {
+      const detail=onlineIssue(s)
+      if (detail) return fail(detail)
+    }
     if (s.kind==='project' && (!inputs.project || !hasSession())) return fail('Unlock the vault and choose a project for this run.')
     if (s.kind==='project' || s.kind==='write') {
       if (!s.prompt.trim()) return fail('Give “'+s.title+'” instructions.')
@@ -94,13 +102,36 @@ export async function execute(graph:Graph,inputs:Inputs,signal:AbortSignal,{upda
     const progress=(message:string)=>update({id:s.id,status:'running',message})
     progress('Running locally…')
     let via:Port='next',message='Completed',evidence=''
+    let sources:WebReference[]|undefined
+    let usage:Budget|undefined
     const previousMetric=metric
     metric=undefined
     switch (s.kind) {
       case 'start':
         text=inputs.source.trim()
-        message=text?text.length.toLocaleString()+' characters':'Start with the selected tool'
+        message=text?text.length.toLocaleString()+' characters':'No starting text'
         break
+      case 'web':
+      case 'research': {
+        const {request,review}=onlineRequest(s)
+        const choice=await pause(review)
+        signal.throwIfAborted()
+        if (choice!=='allow') throw new Error('Public request declined.')
+        progress('Starting approved lookup…')
+        let turn=request
+        for await (const packet of reply([turn],false,signal,false)) {
+          signal.throwIfAborted()
+          turn=applyPacket(turn,packet)
+          if (packet.progress) progress([packet.progress.label,packet.progress.detail].filter(Boolean).join(' · '))
+        }
+        const result=onlineResult(turn)
+        text=[text,result.output].filter(Boolean).join('\n\n')
+        if (text.length>150000) throw new Error('This result exceeds 150,000 characters. Reduce the input or browsing budget.')
+        sources=result.sources
+        usage=turn.usage || (turn.web ? turn.web.kind==='page'?{searches:0,pages:1}:{searches:1,pages:0} : undefined)
+        message=result.message
+        break
+      }
       case 'decision': {
         progress('Checking the evidence…')
         const outcome=await branch(s,text,signal,pause,previousMetric)
@@ -139,7 +170,7 @@ export async function execute(graph:Graph,inputs:Inputs,signal:AbortSignal,{upda
         await stream('run',{kind:s.mode,text},signal,part=>{
           if (part.progress) progress(part.progress.label)
           if (part.text && part.draft) result=part.text
-        })
+        },false)
         if (!result) throw new Error('No draft passed the specialist checks.')
         text=result
         message='Specialist checks passed'
@@ -152,7 +183,7 @@ export async function execute(graph:Graph,inputs:Inputs,signal:AbortSignal,{upda
           file:text?{name:'Previous step.txt',text}:undefined,
           project:s.kind==='project'?inputs.project:undefined,
           skills:s.skills.map(id=>inputs.skills.find(item=>item.id===id)!)}
-        for await (const packet of reply([turn],false,signal)) {
+        for await (const packet of reply([turn],false,signal,false)) {
           signal.throwIfAborted()
           if (packet.webProposal || packet.proposal) throw new Error('This step requested another action. Use local writing instructions only.')
           turn=applyPacket(turn,packet)
@@ -173,7 +204,7 @@ export async function execute(graph:Graph,inputs:Inputs,signal:AbortSignal,{upda
         message='Ready for review'
     }
     signal.throwIfAborted()
-    update({id:s.id,status:'done',message,via,evidence,output:text})
+    update({id:s.id,status:'done',message,via,evidence,output:text,sources,usage})
     if (s.kind==='output') return text
     const target=path(graph,s.id,via)
     current=graph.steps.find(n=>n.id===target)

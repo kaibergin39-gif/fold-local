@@ -1,3 +1,4 @@
+import { logged } from './activityLog'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftIcon, ArrowUpRightIcon, CheckCircleIcon, CircleNotchIcon, DownloadSimpleIcon,
   FileTextIcon, FlaskIcon, NotePencilIcon, PaperclipIcon, PlayIcon, StopIcon, UsersThreeIcon,
@@ -39,7 +40,13 @@ type Event = Partial<Result> & {
 }
 type Props = {onReview:(items:ActionItem[],source:string,revision:string)=>void; initial:string; insert:(text:string)=>void; close:()=>void}
 
-export async function stream(path:string, body:object, signal:AbortSignal, receive:(event:Event)=>void) {
+export async function stream(path:string, body:object, signal:AbortSignal, receive:(event:Event)=>void, log=true) {
+  const {kind}=body as {kind?:string}
+  const action=kind==='meeting'||kind==='edit'||kind==='brief'?kind:'evaluate'
+  return logged(log?{action}:undefined,()=>receiveStream(path,body,signal,receive),signal)
+}
+
+async function receiveStream(path:string,body:object,signal:AbortSignal,receive:(event:Event)=>void) {
   const response = await fetch('/api/workflows/' + path, {
     method:'POST', headers:{'content-type':'application/json','x-fold':'1'},
     body:JSON.stringify(body), signal,

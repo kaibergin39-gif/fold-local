@@ -1,3 +1,4 @@
+import { chatUsage, logged, track } from './activityLog'
 import { expireSession, projectHeaders, type ChatScope } from './projectApi'
 import type { Skill } from './skillApi'
 import { actionSummary, type ActionItem } from './ActionItems'
@@ -26,6 +27,7 @@ export type ProjectContext = {
     match:'keyword'|'semantic'|'both'|'preference'|'overview'}[]
 }
 export type Turn = {
+  manualTitle?:string
   agentStep?:boolean
   connector?:string
   project?: ChatScope
@@ -55,6 +57,7 @@ export type Turn = {
   usage?: Budget
 }
 export type Chat = {
+  manualDraft?:boolean
   project?: ChatScope
   skills?: Skill[]
   id: string; turns: Turn[]; draft: string; file?: Attachment; mode: Mode; imageDraft: string; options: ImageOptions
@@ -93,6 +96,10 @@ async function post(path: string, options: RequestInit) {
 }
 
 export async function readDocument(file: File, signal?:AbortSignal): Promise<Attachment> {
+  return logged({action:'document',attachment:true},()=>extractDocument(file,signal),signal)
+}
+
+async function extractDocument(file:File,signal?:AbortSignal):Promise<Attachment> {
   if (file.size > 5 * 1024 * 1024) throw new Error('Choose a file up to 5 MiB.')
   const response = await post('/api/read', {
     headers: {'x-filename': encodeURIComponent(file.name)},
@@ -209,8 +216,35 @@ export function applyPacket(turn: Turn, part: Packet): Turn {
   return turn
 }
 
-export async function* reply(turns: Turn[], think: boolean, signal: AbortSignal) {
+export async function* reply(turns: Turn[], think: boolean, signal: AbortSignal, log=true) {
   const latest = turns.at(-1)!
+  if (!log || latest.agentStep) {
+    yield* packets(turns,think,signal)
+    return
+  }
+  const usage=chatUsage(latest,think)
+  const finish=track(usage,latest.manualTitle)
+  try {
+    for await (const packet of packets(turns,think,signal)) {
+      if (packet.usage) {
+        usage.pages=packet.usage.pages
+        usage.searches=packet.usage.searches
+      }
+      yield packet
+    }
+    if (latest.web && usage.searches===undefined) {
+      if (latest.web.kind==='page') usage.pages=1
+      else usage.searches=1
+    }
+    finish('completed')
+  } catch (e) {
+    finish(signal.aborted?'stopped':'failed')
+    throw e
+  } finally {finish('stopped')}
+}
+
+async function* packets(turns:Turn[],think:boolean,signal:AbortSignal) {
+  const latest=turns.at(-1)!
   const session = latest.mode==='chat' && (latest.project || usesSavedSkill(latest)) ? projectHeaders() : undefined
   const response = await request(turns, think, signal)
   if (!response.body) throw new Error('No response from the model.')

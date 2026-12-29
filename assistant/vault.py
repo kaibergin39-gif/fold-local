@@ -15,6 +15,8 @@ from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from .activity import Entry as ActivityEntry, Mode as ActivityMode
+
 MAGIC = b"FOLD\x01"
 MAX_BYTES = 32 * 1024 * 1024
 IDLE_SECONDS = 1800
@@ -141,12 +143,48 @@ class AgentTemplate(Record):
         return value.strip()
 
 
+class AgentSchedule(AgentTemplate):
+    """An explicitly approved, immutable workflow snapshot with mutable timing."""
+    source: str = ""
+    tools: dict[str, dict] = {}
+    project: str = ""
+    memory: bool = False
+    online: bool = False
+    due: float
+    repeat: Literal["once", "daily", "weekly"]
+    enabled: bool = True
+    completed: bool = False
+
+
+class Delivery(Record):
+    id: str = Field(default_factory=uid)
+    job: str
+    name: str
+    project: str = ""
+    created: float = Field(default_factory=time.time)
+    updated: float = Field(default_factory=time.time)
+    status: Literal["running", "online", "choice", "review", "tool", "done", "stopped", "failed"] = "running"
+    revision: str = Field(default_factory=uid)
+    text: str = ""
+    detail: str = ""
+    checkpoint: dict = {}
+    trace: list[dict] = []
+    read: bool = False
+    archived: bool = False
+
+
 class Archive(Record):
     projects: list[Project] = []
     # Keep the original archive format until a skill or workflow is explicitly saved.
     skills: list[Skill] = Field(default_factory=list, exclude_if=lambda items: not items)
+    activity_mode: ActivityMode = Field(default="session", exclude_if=lambda mode: mode == "session")
+    activity_titles: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
+    activity_revision: int = Field(default=0, exclude_if=lambda n: not n)
+    activity: list[ActivityEntry] = Field(default_factory=list, exclude_if=lambda items: not items)
     skill_defaults: list[VaultSkillId] = Field(default_factory=list, max_length=3, exclude_if=lambda ids: not ids)
     agent_templates: list[AgentTemplate] = Field(default_factory=list, exclude_if=lambda items: not items)
+    agent_schedules: list[AgentSchedule] = Field(default_factory=list, exclude_if=lambda items: not items)
+    inbox: list[Delivery] = Field(default_factory=list, exclude_if=lambda items: not items)
 
 
 def find(items, key):
@@ -209,6 +247,7 @@ class Vault:
         self.retrieval_gate = asyncio.Lock()
         self.sessions: dict[str, float] = {}
         self.jobs: dict[str, asyncio.Task] = {}
+        self.agent_progress: dict[str, tuple[str, str]] = {}
         self.indexes = {}
         self.data: Archive | None = None
         self.cipher = None
@@ -242,6 +281,7 @@ class Vault:
         for task in self.jobs.values():
             task.cancel()
         self.jobs.clear()
+        self.agent_progress.clear()
 
     def expire(self):
         now = time.monotonic()

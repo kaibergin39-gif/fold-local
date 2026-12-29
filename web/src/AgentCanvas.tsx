@@ -1,22 +1,25 @@
 import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { Background, Controls, ControlButton, Handle, MarkerType, Position, ReactFlow, useReactFlow,
   type Node, type NodeProps, type Edge } from '@xyflow/react'
-import { ArrowsOutCardinalIcon, ArticleIcon, BrainIcon, CheckCircleIcon, CircleNotchIcon, FileTextIcon,
+import { ArrowsOutCardinalIcon, ArticleIcon, BrainIcon, CheckCircleIcon, CircleNotchIcon, FileTextIcon, BinocularsIcon, GlobeIcon,
   FolderOpenIcon, GitForkIcon, HandPalmIcon, PlugsConnectedIcon, SealCheckIcon, WarningCircleIcon, type Icon } from '@phosphor-icons/react'
-import { canLink, height, labels, ports, width, type Graph, type Kind, type Point, type Port, type Step } from './agentGraph'
+import { canLink, firstStep, height, labels, ports, width, type Graph, type Kind, type Point, type Port, type Step } from './agentGraph'
 import type { Trace } from './agentRun'
 import { tools } from './connectorCatalog'
+import { onlineLabel } from './agentOnline'
 import '@xyflow/react/dist/style.css'
+import './agentOnline.css'
 
 export const nodeIcons:Record<Kind,Icon>={start:FileTextIcon,write:BrainIcon,project:FolderOpenIcon,decision:GitForkIcon,
-  review:HandPalmIcon,specialist:SealCheckIcon,tool:PlugsConnectedIcon,output:ArticleIcon}
+  web:GlobeIcon,research:BinocularsIcon,review:HandPalmIcon,specialist:SealCheckIcon,tool:PlugsConnectedIcon,output:ArticleIcon}
 export function Glyph({kind}:{kind:Kind}) {
   const Icon=nodeIcons[kind]
   return <span className={'agGlyph ag-'+kind}><Icon weight="duotone" size={20}/></span>
 }
 const descriptions:Record<Kind,string>={start:'Text or document',write:'Draft or transform',project:'Sources and memory',decision:'Yes or no',
+  web:'Search or read a page',research:'Cited report',
   review:'Pause for approval',tool:'Read-only MCP',specialist:'Draft and verify',output:'Finish a path'}
-const groups:[string,Kind[]][]=[['Actions',['write','project','tool','specialist']],['Logic',['decision','review']],['Result',['output']]]
+const groups:[string,Kind[]][]=[['Actions',['write','project','tool','specialist']],['Online',['web','research']],['Logic',['decision','review']],['Result',['output']]]
 export function Palette({add}:{add:(k:Kind)=>void}) {
   return <div className="agPalette">
     <h2>Add nodes</h2>
@@ -73,13 +76,17 @@ export function Canvas({graph,selection,source,project,locked,trace,select,move,
     resize.observe(area.current!)
     return ()=>{resize.disconnect();cancelAnimationFrame(frame)}
   },[flow])
+  const first=firstStep(graph)
+  const optional=first?.kind==='web' || first?.kind==='research'
   const nodes:CardNode[]=graph.steps.map(s=>{
     const caption={
-      start:source.trim() || 'Add text or a file',
+      start:source.trim() || (optional?'Optional local context':'Add text or a file'),
       write:s.prompt||'Add writing instructions',
       specialist:{meeting:'Meeting and actions',brief:'Executive brief',edit:'Edit a draft'}[s.mode],
       tool:tools[s.tool].title+' · MCP',
       project:project||'Choose a private project',
+      web:s.prompt.trim() ? onlineLabel(s) : 'Set a public request',
+      research:s.prompt.trim() ? onlineLabel(s) : 'Set a public topic',
       decision:s.rule==='ai'?'AI · Check for evidence':s.rule==='above'?'Number > '+s.prompt:'Contains “'+s.prompt+'”',
       review:s.prompt||'Pause and check the draft',
       output:'Review, copy or download',

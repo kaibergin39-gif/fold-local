@@ -310,14 +310,14 @@ dialog small { display: block; font-size: 13px; font-weight: 400; color: var(--m
 .navRule { height:1px; background:var(--border); margin:9px 5px }
 aside { overflow-y:auto }
 aside nav { flex:none; gap:2px }
-aside nav button:not(.newChat) { height:36px }
+aside nav button:not(.newChat) { height:34px }
 aside h3 { margin-top:19px }
 .recent { min-height:44px }
 .micTool { margin-left:auto }
 .micTool + .send { margin-left:3px }
 .send { flex-shrink:0 }
-@media (max-height:750px) {
-  aside nav button:not(.newChat) { height:33px }
+@media (max-height:800px) {
+  aside nav button:not(.newChat) { height:31px }
   .brand { height:58px }
   .sidebarEnd { padding-block:8px }
 }

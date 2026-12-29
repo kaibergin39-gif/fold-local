@@ -250,7 +250,7 @@ def page_excerpts(evidence: WebEvidence, question: str) -> str:
     return "\n\n".join(lines)
 
 
-def search_quotation(evidence: WebEvidence, query: str, question: str) -> str:
+def search_quotation(evidence: WebEvidence, query: str, question: str, *, overview=False) -> str:
     """A directly quoted search result, with its own source ID and no inferred claims."""
     if not evidence.search:
         return ""
@@ -271,5 +271,22 @@ def search_quotation(evidence: WebEvidence, query: str, question: str) -> str:
             candidates.append((score, line, record["id"]))
     if not candidates:
         return ""
-    _, sentence, source = max(candidates, key=lambda row: row[0])
-    return f"Search excerpt [{source}]\n\n> {sentence}"
+    if not overview:
+        _, sentence, source = max(candidates, key=lambda row: row[0])
+        return f"Search excerpt [{source}]\n\n> {sentence}"
+
+    # Preserve only independent, directly matching sentences, with the original
+    # source IDs. This uses the approved search once, even after a failed rewrite.
+    quotes = {}
+    seen = set()
+    for (_, matches), line, source in sorted(candidates, key=lambda row: row[0], reverse=True):
+        if matches < min(2, len(requested)) or source in quotes or line.casefold() in seen:
+            continue
+        seen.add(line.casefold())
+        quotes[source] = f"> {line} [{source}]"
+        if len(quotes) == 3:
+            break
+    if not quotes:
+        return ""
+    notice = "I couldn’t verify the full draft. These are direct search excerpts. No pages were opened."
+    return "\n\n".join([notice, *quotes.values()])

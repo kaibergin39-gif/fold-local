@@ -1,4 +1,4 @@
-"""One device queue, no network tools. Missed intervals coalesce on unlock."""
+"""One device queue for project tasks and explicitly scheduled agent snapshots."""
 import asyncio
 import json
 import time
@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
+from .activity import record_background
 from .library import answer
 from .retrieval import ProjectView
 from .vault import Answer, Schedule, Vault, find
@@ -66,6 +67,8 @@ async def _perform(state, pid, job):
 
 async def _run(state, pid: str, job: Schedule, scheduled: bool):
     vault: Vault = state.vault
+    started = time.monotonic()
+    revision = vault.data.activity_revision if vault.data else None
     try:
         failure = ""
         try:
@@ -100,6 +103,10 @@ async def _run(state, pid: str, job: Schedule, scheduled: bool):
 
         try:
             vault.commit(finish)
+            record_background(vault, "failed" if failure else "completed", project=True,
+                              action="scheduled_task", intent=job.kind, revision=revision,
+                              title="" if job.kind == "reminder" or job.commitment_id else job.name,
+                              seconds=time.monotonic() - started)
         except HTTPException:
             # Do not keep running the model after a failed write.
             vault.lock()
@@ -125,6 +132,7 @@ def start_job(state, pid: str, job: Schedule, *, scheduled=False, retry=False):
 
 
 def cancel_job(vault, key):
+    vault.agent_progress.pop(key, None)
     task = vault.jobs.pop(key, None)
     if task:
         task.cancel()
@@ -136,6 +144,11 @@ def tick(state):
     if not vault.data or state.stopping:
         return
     now = time.time()
+    if vault.data.agent_schedules and not vault.jobs:
+        from .agent_jobs import tick_agents
+        tick_agents(state, now)
+        if not vault.data:
+            return
     for project in vault.data.projects:
         for job in project.schedules:
             if job.enabled and job.due <= now and job.id not in vault.jobs:

@@ -1,0 +1,50 @@
+.usagePanel {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:13px}
+.usagePanel small {font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.usagePanel [role=alert] {margin:0;color:var(--danger);font-size:13px}
+.usagePanel button:disabled {opacity:.5}
+.usageMode,.usageConfirm {padding:13px 15px;border-radius:12px;background:var(--soft)}
+.usageMode .segmented {background:var(--hover);flex-wrap:wrap}
+.usageMode .segmented button {font-size:12px;gap:4px;padding:5px 10px}
+.usageMode>.usageRow,.usageConfirm>b {margin-bottom:8px}
+.usageTitles {margin-top:10px;padding-top:10px;border-top:1px solid var(--outline)}
+.usageTitles label {display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:550}
+.usageTitles input[type=checkbox] {width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
+.usageRow,.usageLabel {display:flex;align-items:center;gap:8px;min-width:0}
+.usageRow>.searchbox {padding:9px 11px;gap:8px;margin:0;min-width:0;flex:1}
+.usageRow>.searchbox input {min-width:0;color:var(--ink);font-size:13px}
+.usageRow>.searchbox svg {flex:none}
+.usagePanel .usageButton,.usagePanel .usageClear,.usagePanel .usageReset {font-size:12px;padding:8px;gap:6px}
+.usageButton {border:1px solid var(--outline);color:var(--text);min-height:34px}
+.usageReset {color:var(--accent)}
+.usageClear {color:var(--danger)}
+.usageConfirm>b {display:block}
+.usageFilters {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.usageFilters label {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;color:var(--muted);font-size:12px}
+.usageFilters :is(input,select),.usageLabel input {border:1px solid var(--outline);border-radius:8px;min-width:0;width:100%;padding:7px 6px;min-height:34px;font:inherit;color:var(--ink);background:var(--bg)}
+.usagePanel :is(input,select):focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.usagePanel .searchbox input:focus-visible {outline:none}
+.usageResults {border-top:1px solid var(--border);max-height:43dvh;overflow-y:auto;overscroll-behavior:contain}
+.usageResults details {padding:12px 4px;border-bottom:1px solid var(--border)}
+.usageResults summary {cursor:pointer;list-style:none}
+.usageResults summary::-webkit-details-marker {display:none}
+.usageResults details[open] svg {transform:rotate(180deg)}
+.usageResults summary svg {color:var(--muted);flex:none}
+.usageResults details[open] summary {margin-bottom:10px}
+.usagePush,.usageStatus,.usagePanel .vault>.usageRow button {margin-left:auto}
+.usageStatus {font-size:12px;color:var(--muted);white-space:nowrap}
+.usageStatus.completed {color:#177358}
+[data-theme=dark] .usageStatus.completed {color:#68caaa}
+.usageStatus.failed {color:var(--danger)}
+.usageStatus.waiting {color:var(--accent)}
+.usagePath {font-size:12px;line-height:1.6;color:var(--text);padding:10px;border-radius:8px;background:var(--soft);margin-bottom:10px}
+.usageLabel input {flex:1}
+@media(max-width:600px){
+  .usageMode {padding:10px 12px}
+  .usageMode>.usageRow {align-items:start;flex-direction:column}
+  .usageMode .segmented {margin-left:0}
+  .usageMode .segmented button {padding:6px 8px}
+  .usageFilters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .usagePanel .usageRow {gap:5px}
+  .usagePanel .usageRow .icon {width:23px}
+  .usagePanel .usageReset,.usagePanel .usageClear {padding-inline:3px}
+}

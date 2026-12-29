@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowUpIcon, CopyIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ChatCircleIcon, FileTextIcon,
+import { TrayIcon, ClockCounterClockwiseIcon, ArrowUpIcon, CopyIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ChatCircleIcon, FileTextIcon,
   GearSixIcon, IconContext, MagnifyingGlassIcon, PaperclipIcon, PlusIcon, ShieldCheckIcon, ImageIcon, ListChecksIcon,
   SidebarSimpleIcon, SquareIcon, SquaresFourIcon, TrashIcon, XIcon, GlobeIcon, BinocularsIcon,
   FoldersIcon, FolderPlusIcon, MicrophoneIcon, PlugsConnectedIcon, TreeStructureIcon, FlowArrowIcon, CalendarDotsIcon, PuzzlePieceIcon } from '@phosphor-icons/react'
@@ -23,6 +23,10 @@ import { lockVault, type ChatScope } from './projectApi'
 import '@fontsource-variable/geist'
 import './style.css'
 
+import { useInboxCount } from './inboxApi'
+
+const AgentInbox=lazy(()=>import('./AgentInbox'))
+const Activity=lazy(()=>import('./Activity'))
 const AgentMode=lazy(()=>import('./AgentMode'))
 
 type Run = { chat: string; turn: string; controller: AbortController; project?:string; skills?:string[] }
@@ -39,7 +43,8 @@ function App() {
   const [id, setId] = useState(chats[0].id)
   const [target, setTarget] = useState<string>()
   const [open, setOpen] = useState(!mobile.matches)
-  const [panel, setPanel] = useState<Panel|'skills'|'agent'>()
+  const unread=useInboxCount()
+  const [panel, setPanel] = useState<Panel|'skills'|'agent'|'inbox'|'activity'>()
   const [custom,setCustom] = useState<Skill[]>([])
   const [skillFile,setSkillFile] = useState<File>()
   const [editingDefaults,setEditingDefaults] = useState(false)
@@ -93,7 +98,7 @@ function App() {
       const change = (e as CustomEvent<{id:string;op:string;name?:string}>).detail
       if (!change) {
         setSkillFile(undefined)
-        setPanel(p=>p==='skills' || p==='agent' ? undefined : p)
+        setPanel(p=>p==='skills' || p==='agent' || p==='activity' || p==='inbox' ? undefined : p)
         if (run?.skills?.some(savedSkill)) run.controller.abort('The vault was locked. Reattach the skill to try again.')
       }
       if (!change || change.op !== 'rename') {
@@ -101,7 +106,7 @@ function App() {
         setConnector(undefined)
         setReview(undefined)
         setSelection('')
-        setPanel(p=>p==='context' || p==='review' || p==='saveProject' || p==='research' || p==='workflows' ? undefined : p)
+        setPanel(p=>p==='inbox' || p==='context' || p==='review' || p==='saveProject' || p==='research' || p==='workflows' ? undefined : p)
       }
       const affected = (project?:string) => !!project && (!change || change.id === project)
       if (affected(run?.project) && change?.op !== 'rename') {
@@ -197,6 +202,9 @@ function App() {
   }
 
   function edit(update: Partial<Chat>) {
+    // Only an empty composer can start a manually authored draft. Inserting a
+    // workflow result, transcript or template resets its title eligibility.
+    if ('draft' in update && !('manualDraft' in update)) update={...update,manualDraft:false}
     setChats(prev => prev.map(c => c.id === id ? {...c, ...update} : c))
   }
 
@@ -464,6 +472,7 @@ function App() {
       next.webDraft = undefined
       next.page = undefined
       next.draft = ''
+      next.manualDraft=false
       next.file = undefined
     }
     setChats(prev => [next, ...prev.filter(c => c.id !== id)])
@@ -472,7 +481,10 @@ function App() {
     const controller = new AbortController()
     setRun({chat: id, turn: turn.id, controller, project:turn.project?.id, skills:turn.skills?.map(s=>s.id)})
     try {
-      for await (const part of reply(inputTurns, think, controller.signal)) {
+      const typed=chat.manualDraft && draft.trim()===prompt && !imageMode && !expand && !retry && !research && !web
+      const manualTitle=research?.topic || (typed ? prompt : undefined)
+      const request=manualTitle ? [...inputTurns.slice(0,-1),{...inputTurns.at(-1)!,manualTitle}] : inputTurns
+      for await (const part of reply(request, think, controller.signal)) {
         if (!controller.signal.aborted) editTurn(turn.id, t => applyPacket(t, part))
       }
     } catch (error) {
@@ -530,6 +542,7 @@ function App() {
         <nav>
           <button className="newChat" onClick={() => startNew()}><PlusIcon weight="bold"/>New chat<kbd>⇧ ⌘ O</kbd></button>
           <button onClick={() => setPanel('agent')}><TreeStructureIcon/>Agent mode</button>
+          <button onClick={()=>setPanel('inbox')} aria-label="Agent Inbox"><TrayIcon/>Agent Inbox{unread>0 && <span className="defaultSkillCount" title={unread+' unread'}>{unread}</span>}</button>
           <button onClick={() => setPanel('projects')}><FoldersIcon/>Projects</button>
           <button onClick={() => reviewBudget()}><BinocularsIcon/>Research</button>
           <button className={home && imageMode ? 'selected' : ''} onClick={() => startNew(true)}><ImageIcon/>Create image</button>
@@ -544,6 +557,7 @@ function App() {
             <PuzzlePieceIcon/>Skills{skillDefaults.active.length>0 && <span className="defaultSkillCount" aria-hidden="true">{skillDefaults.active.length}</span>}
           </button>
           <button onClick={() => setPanel('saved')}><BookmarkSimpleIcon/>Saved replies</button>
+          <button onClick={()=>setPanel('activity')}><ClockCounterClockwiseIcon/>Activity log</button>
         </nav>
         <h3>Recent chats</h3>
         <div className="recent">
@@ -642,7 +656,7 @@ function App() {
                 : chat.page ? 'Ask about this page without going online…'
                 : chat.file ? 'Ask about this file, or send to summarize…' : home ? 'Ask Fold anything…' : 'Ask a follow-up…'}
               value={draft} maxLength={imageMode ? 1600 : 24000} spellCheck={false} autoCorrect="off" autoComplete="off"
-              onChange={e => {edit(imageMode ? {imageDraft:e.target.value} : {draft:e.target.value}); setWarning('')}}
+              onChange={e => {edit(imageMode ? {imageDraft:e.target.value} : {draft:e.target.value,manualDraft:!chat.draft||!!chat.manualDraft}); setWarning('')}}
               onKeyDown={e => {
                 if (e.key === 'Enter' && (!emailDraft || e.metaKey || e.ctrlKey) && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
@@ -713,7 +727,12 @@ function App() {
       <AgentMode draft={localChat && !scope ? chat.draft : ''} custom={custom} defaults={selectedSkills}
         busy={!!run} close={()=>setPanel(undefined)} openDraft={text=>openDraft(text,undefined,'Draft · Agent mode')}/>
     </Suspense>}
-    {panel && panel!=='skills' && panel!=='agent' && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
+    {(panel==='inbox'||panel==='activity') && <Modal heading={panel==='inbox'?'Agent Inbox':'Activity log'} wide close={()=>setPanel(undefined)}>
+      <Suspense fallback={<p role="status">Opening…</p>}>
+        {panel==='inbox'?<AgentInbox/>:<Activity close={()=>setPanel(undefined)}/>}
+      </Suspense>
+    </Modal>}
+    {panel && panel!=='skills' && panel!=='agent' && panel!=='activity' && panel!=='inbox' && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
       pending={pending} confirmContext={choice=>pending && void send(pending.retry,undefined,pending.expand,choice)}
       selection={selection} review={review} reviewItems={reviewItems} draftTasks={draftTasks}
       openDraft={(text,actions)=>openDraft(text,chat.project,actions?'Draft · Transcript':'Draft · Workflow',actions?'actions':'chat')}

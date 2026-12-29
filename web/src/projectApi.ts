@@ -1,3 +1,4 @@
+import { activityUnlock, activityLock, intentFor, logged, type Mode, type Usage } from './activityLog'
 import type { Chat } from './client'
 import type { Commitment } from './Commitments'
 import { withSources } from './Web'
@@ -20,6 +21,7 @@ const events = typeof BroadcastChannel==='undefined'?undefined:new BroadcastChan
 function clearSession() {
   epoch++
   token=''
+  activityLock()
   window.dispatchEvent(new Event('fold-vault-lock'))
 }
 type Change = {id:string; op:'edit'|'delete'|'remove'|'rename'; name?:string}
@@ -79,14 +81,31 @@ async function json<T>(path:string,data:object,headers?:Record<string,string>):P
   return value
 }
 export async function unlock(passphrase:string,create:boolean):Promise<Snapshot> {
-  const {token:session,...rest}=await json<Snapshot & {token:string}>('unlock',{passphrase,create})
+  const {token:session,activity_mode,activity_revision,activity_titles,...rest}=await json<Snapshot & {
+    token:string;activity_mode?:Mode;activity_revision?:number;activity_titles?:boolean
+  }>('unlock',{passphrase,create})
   epoch++
   token=session
+  activityUnlock({headers:projectHeaders,expire:expireSession},activity_mode,activity_revision,activity_titles)
   window.dispatchEvent(new Event('fold-vault-unlock'))
   return rest
 }
+function usage(data:{op:string;[key:string]:unknown}):Usage|undefined {
+  switch(data.op) {
+    case 'new': return {action:'project',intent:'create'}
+    case 'search': return {action:'project_search',intent:'search',project:true}
+    case 'add': return {action:data.kind==='chat'?'project':'memory',intent:'save',project:true}
+    case 'edit': case 'rename': case 'change_action': return {action:'project',intent:'update'}
+    case 'delete': case 'remove': case 'forget': case 'remove_action': return {action:'project',intent:'remove'}
+    case 'commitments': return {action:'actions',project:true,intent:'save'}
+    case 'remind': case 'schedule': return {action:'schedule',intent:'create',project:true}
+    case 'unschedule': return {action:'schedule',intent:'remove',project:true}
+    case 'retry': case 'pause': case 'resume': return {action:'schedule',intent:data.op,project:true}
+    default: return
+  }
+}
 export async function command<T=Snapshot>(data:{op:string;project?:string;[key:string]:unknown}):Promise<T> {
-  const result=await json<T>('manage',data)
+  const result=await logged(usage(data),()=>json<T>('manage',data))
   if (data.project && ['edit','remove','delete','rename'].includes(data.op)) {
     const change:Change={id:data.project,op:data.op as Change['op']}
     if (change.op==='rename') change.name=String(data.name).trim()
@@ -96,10 +115,15 @@ export async function command<T=Snapshot>(data:{op:string;project?:string;[key:s
   }
   return result
 }
-export const upload = (file:File,project:string) => json<Snapshot>('index',file,
-  {'x-filename':encodeURIComponent(file.name),'x-project':project})
+export const upload = (file:File,project:string) =>
+  logged({action:'index',attachment:true,project:true},()=>json<Snapshot>('index',file,
+    {'x-filename':encodeURIComponent(file.name),'x-project':project}))
 
-export async function ask(project:string, text:string, signal:AbortSignal, progress:(msg:string,s?:Passage[])=>void) {
+export async function ask(project:string,text:string,signal:AbortSignal,progress:(msg:string,s?:Passage[])=>void) {
+  return logged({action:'project_ask',intent:intentFor(text),project:true},()=>answer(project,text,signal,progress),signal)
+}
+
+async function answer(project:string, text:string, signal:AbortSignal, progress:(msg:string,s?:Passage[])=>void) {
   const session=epoch
   const res=await post('manage',{op:'ask',project,text},signal)
   if (!res.body) throw new Error('No response from the model.')

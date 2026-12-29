@@ -1,8 +1,14 @@
+import { logged, type Usage } from './activityLog'
 import { expireSession, hasSession, projectHeaders } from './projectApi'
 
 export type Skill = {id:string; name:string; description:string; instructions:string}
 
 async function request<T>(data:{op:string; [key:string]:unknown}, signal:AbortSignal):Promise<T> {
+  const intent:Usage['intent']=data.op==='delete'?'remove':data.op==='save'?'save':data.op==='preview'?'import':''
+  return logged(intent?{action:'skills',intent}:undefined,()=>send<T>(data,signal),signal)
+}
+
+async function send<T>(data:{op:string;[key:string]:unknown},signal:AbortSignal):Promise<T> {
   const session = data.op==='preview' || (data.op==='list' && !hasSession()) ? undefined : projectHeaders()
   const response = await fetch('/api/skills', {
     method:'POST', headers:{'x-fold':'1','content-type':'application/json',...session},

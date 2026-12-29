@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDownIcon, ArrowUpRightIcon, CheckIcon, CopyIcon, DownloadSimpleIcon, LockSimpleIcon, PaperclipIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
-import { canLink, labels, path, ports, type Step, type Graph, type Port } from './agentGraph'
+import { canLink, firstStep, labels, path, ports, type Step, type Graph, type Port } from './agentGraph'
+import { onlineIssue, onlineLabel, type WebReference } from './agentOnline'
 import { type Inputs, type Pause, type Trace } from './agentRun'
 import { type ProjectChoices } from './projectApi'
 import { type Skill } from './skillApi'
@@ -14,6 +15,40 @@ type Props={
   onBusy:(value:boolean)=>void;inputs:Inputs;change:(updates:Partial<Inputs>)=>void;projects?:ProjectChoices;unlock:()=>void
   draft:string;defaults:Skill[];link:(from:string,port:Port,to:string)=>void;visit:(id:string)=>void
 }
+function OnlineFields({step:s,patch}:Pick<Props,'step'|'patch'>) {
+  const deep=s.kind==='research'
+  const page=!deep && s.webMode==='page'
+  const issue=onlineIssue(s)
+  return <>
+    {!deep && <label className="agField">Browse by
+      <select value={s.webMode??'search'} onChange={e=>patch({webMode:e.target.value as Step['webMode'],prompt:''})}>
+        <option value="search">Search the web</option><option value="page">Read a page</option>
+      </select>
+    </label>}
+    <label className="agField">{deep?'Public topic':page?'Public HTTPS URL':'Public search'}
+      <textarea className="agPublic" autoCorrect="off" autoComplete="off" spellCheck={false}
+        maxLength={deep?400:page?4000:300} value={s.prompt} onChange={e=>patch({prompt:e.target.value})}
+        placeholder={deep?'What should Fold investigate?':page?'https://…':'Enter keywords for Mwmbl…'}/>
+    </label>
+    {deep && <div className="agBudget">
+      <label className="agField">Searches
+        <select value={s.searches??2} onChange={e=>patch({searches:Number(e.target.value)})}>
+          {[1,2,3,4].map(n=><option key={n}>{n}</option>)}
+        </select>
+      </label>
+      <label className="agField">Page reads
+        <select value={s.pages??4} onChange={e=>patch({pages:Number(e.target.value)})}>
+          {[0,1,2,3,4,5,6,7,8].map(n=><option key={n}>{n}</option>)}
+        </select>
+      </label>
+    </div>}
+    {s.prompt && issue && <small role="alert">{issue}</small>}
+    <small>{deep?'Fold sends searches based on this topic to Mwmbl. '+(s.pages===0?'It uses search excerpts only.':'It reads selected pages within these limits.'):
+      page?'Fold opens this address, including any query parameters.':'Fold sends these keywords to Mwmbl and uses search excerpts.'}</small>
+    <small>The public request is saved with the workflow. Earlier steps stay on this Mac. Fold appends its cited answer to the incoming text.</small>
+  </>
+}
+
 export function Inspector({step:s,graph,patch,remove,onBusy,inputs,change,projects,unlock,draft,defaults,close,link,visit}:Props) {
   const read=useRef<AbortController|null>(null)
   useEffect(()=>()=>{read.current?.abort();onBusy(false)},[])
@@ -25,6 +60,7 @@ export function Inspector({step:s,graph,patch,remove,onBusy,inputs,change,projec
     s.kind==='review'?'Review instructions':s.kind==='project'?'Project question':'Instructions'
   const value=inputs.tools[s.id]
   const scope=inputs.project
+  const first=firstStep(graph)
   return <>
     <div className="agHead"><Glyph kind={s.kind}/><h2>{labels[s.kind]}</h2><button className="icon" aria-label="Close settings" onClick={close}><XIcon/></button></div>
     <div className="agFields">
@@ -54,8 +90,10 @@ export function Inspector({step:s,graph,patch,remove,onBusy,inputs,change,projec
           {inputs.source && <button className="agLink" disabled={reading} onClick={()=>change({source:''})}>Clear</button>}
         </div>
         {issue && <small role="alert">{issue}</small>}
-        <small>Attaching a file replaces this text. Inputs stay in this tab and are left out of saved workflows.</small>
+        <small>Attaching a file replaces this text. Saved workflows leave out this input.</small>
+        {(first?.kind==='web'||first?.kind==='research') && <small>These local notes are optional. Edit the public request in the next node.</small>}
       </>}
+      {(s.kind==='web'||s.kind==='research') && <OnlineFields step={s} patch={patch}/>}
       {s.kind==='decision' && <label className="agField">Choose a path by
         <select value={s.rule} onChange={e=>patch({rule:e.target.value as Step['rule'],prompt:''})}>
           <option value="ai">AI decision with evidence</option>
@@ -116,7 +154,7 @@ export function Inspector({step:s,graph,patch,remove,onBusy,inputs,change,projec
         }}/>
         <small>Fold asks before each tool call. {s.incoming?'The result replaces the incoming text.':'Results are appended to the incoming text.'} Choose fresh inputs each time you reopen the workflow.</small>
       </>}
-      {s.kind==='output' && <p>Finish this path and show the final text for review. Nothing is sent or saved automatically.</p>}
+      {s.kind==='output' && <p>Finish this path and show the final text for review. Scheduled runs deliver results to your Agent Inbox.</p>}
       {s.kind!=='output' && <div className="agRoutes"><h3>Connections</h3>
         {ports(s.kind).map(port=>{
           const to=path(graph,s.id,port)
@@ -139,17 +177,31 @@ export function Permissions({graph,inputs}:{graph:Graph;inputs:Inputs}) {
   const skillIds=new Set(graph.steps.flatMap(s=>s.skills))
   const used=inputs.skills.filter(item=>skillIds.has(item.id))
   const local=graph.steps.filter(s=>s.kind==='tool')
+  const online=graph.steps.filter(s=>s.kind==='web'||s.kind==='research')
   return <div className="agPermissions">
     <h2>Review this run</h2>
-    <p>Fold follows one path through up to {graph.steps.length} nodes, with a 10-minute limit. Nothing is sent outside this Mac.</p>
+    <p>Fold follows one path through up to {graph.steps.length} nodes, with a {online.some(s=>s.kind==='research')?30:10}-minute limit.
+      {!online.length && ' Nothing is sent outside this Mac.'}</p>
     <b>Starting input</b><small>{inputs.source.trim().length.toLocaleString()} characters from the input node</small>
     {needsProject && <><b>Private context</b><small>{inputs.project?.name} · Memory {inputs.project?.memory?'on':'off'}</small></>}
     {used.length>0 && <><b>Selected skills</b><small>{used.map(s=>s.name).join(' · ')}</small></>}
     {local.length>0 && <><b>Local MCP tools</b><small>{local.map(s=>tools[s.tool].title).join(' · ')}</small><small>You’ll review the exact inputs before each call.</small></>}
+    {online.length>0 && <><b>Public requests</b><small>Fold asks for separate approval at each online step. Earlier steps, files and project data stay on this Mac.</small>
+      {online.map(s=><div key={s.id}><b>{onlineLabel(s)}</b><p>{s.prompt.trim()}</p></div>)}</>}
     <details><summary>Review all nodes</summary>
       {graph.steps.map(s=><p key={s.id}><b>{s.title} · {labels[s.kind]}</b>{s.prompt || (s.kind==='start'?inputs.source:'')}</p>)}
     </details>
   </div>
+}
+function References({sources,name}:{sources:WebReference[];name?:string}) {
+  return <details className="agReferences">
+    <summary>{name && name+' · '}{sources.length} {sources.length===1?'source':'sources'}</summary>
+    {sources.map((s,i)=><div key={i}>
+      <a href={s.url} target="_blank" rel="noopener noreferrer nofollow">[{i+1}] {s.title||s.url} <ArrowUpRightIcon size={13}/></a>
+      <small>{new URL(s.url).hostname} · {s.read?'Page read':'Search excerpt'}</small>
+      {s.excerpt && <p>{s.excerpt}</p>}
+    </div>)}
+  </details>
 }
 export function Running({trace,graph,pending,resume,stop,output,active,error,edit,openDraft}:{
   trace:Trace[];graph:Graph;pending?:Pause;resume:(answer:string)=>void;stop:()=>void;output:string;active:boolean
@@ -166,21 +218,26 @@ export function Running({trace,graph,pending,resume,stop,output,active,error,edi
   }
   function answer(value:string) {setReview(undefined);resume(value)}
   const last=trace.at(-1)
+  const online=graph.steps.find(s=>s.id===last?.id)
+  const references=trace.map(row=>row.sources && <References key={row.id} sources={row.sources} name={graph.steps.find(s=>s.id===row.id)?.title}/>)
   return <>
-    <div className="agHead"><h2 role="status">{pending?'Needs you':active?'Running locally':output?'Output ready':'Run stopped'}</h2></div>
-    <div className="agFields">
+    <div className="agHead"><h2 role="status">{pending?'Needs you':active?
+      online?.kind==='web'||online?.kind==='research'?labels[online.kind]:'Running locally':output?'Output ready':'Run stopped'}</h2></div>
+    <div className="agFields" key={pending?last?.id:output?'result':'active'}>
       {pending?<div className="agPending">
         <h3>{pending.title}</h3><p>{pending.detail}</p>
+        {pending.kind==='review' && references}
         {pending.kind==='review'?<textarea className="agInput" aria-label="Review step output" value={review??pending.text} onChange={e=>setReview(e.target.value)}/>:
           <div className="agText">{pending.text}</div>}
         <div className="agLine">{pending.kind==='choice'?<>
           <button className="agPrimary" onClick={()=>answer('yes')}>Take Yes path</button>
           <button className="agSecondary" onClick={()=>answer('no')}>Take No path</button>
-        </>:<button className="agPrimary" onClick={()=>answer(review??pending.text)} disabled={!(review??pending.text).trim()}>
+        </>:<button className="agPrimary" onClick={()=>answer(pending.kind==='online'?'allow':review??pending.text)} disabled={!(review??pending.text).trim()}>
           <CheckIcon size={16}/>{pending.kind==='review'?'Approve and continue':'Allow once'}</button>}</div>
       </div>:active && last?<p role="status">{last.message}</p>:null}
       {output && <>
         <div className="agText">{output}</div>
+        {references}
         <div className="agLine">
           <button className="agSecondary" onClick={async()=>{
             try {await navigator.clipboard.writeText(output);setCopied('Copied')}
@@ -197,6 +254,7 @@ export function Running({trace,graph,pending,resume,stop,output,active,error,edi
       <div className="agHistory">{trace.map(row=><details key={row.id}>
         <summary><b>{graph.steps.find(n=>n.id===row.id)?.title}</b><small>{row.message}</small></summary>
         {row.evidence && <><b>Evidence</b><div className="agText">{row.evidence}</div></>}
+        {row.sources && <References sources={row.sources}/>}
         {row.output && <><b>Step output</b><div className="agText">{row.output}</div></>}
       </details>)}</div>
     </div>

@@ -1,12 +1,13 @@
 import type { Tool } from './connectorCatalog'
 
-export const kinds = ['start','write','project','tool','specialist','decision','review','output'] as const
+export const kinds = ['start','write','project','tool','specialist','web','research','decision','review','output'] as const
 export type Kind = typeof kinds[number]
 export type Port = 'next'|'yes'|'no'
 export type Point = {x:number;y:number}
 export type Step = {
   id:string; position:Point; kind:Kind; title:string; prompt:string
   skills:string[]; tool:Tool; incoming?:boolean; mode:'meeting'|'brief'|'edit'; rule:'ai'|'contains'|'above'
+  webMode?:'search'|'page'; searches?:number; pages?:number
 }
 export type Link = {from:string;port:Port;to:string}
 export type Graph = {steps:Step[];links:Link[]}
@@ -16,16 +17,22 @@ export const width = 246
 export const height = 100
 export const labels:Record<Kind,string> = {
   start:'Input',write:'AI writer',project:'Ask project',tool:'Local tool',specialist:'Specialist',
-  decision:'Decision',review:'Human review',output:'Output',
+  web:'Web browsing',research:'Deep Research',decision:'Decision',review:'Human review',output:'Output',
 }
 export function ports(kind:Kind):Port[] {
   return kind==='decision' ? ['yes','no'] : kind==='output' ? [] : ['next']
 }
 export function step(kind:Kind,title=labels[kind],prompt='',values:Partial<Step>={}):Step {
-  return {id:crypto.randomUUID(),kind,title,prompt,position:{x:0,y:0},rule:'ai',mode:'brief',skills:[],tool:'count_weekdays',...values}
+  const online=kind==='web'?{webMode:'search' as const}:kind==='research'?{searches:2,pages:4}:{}
+  return {id:crypto.randomUUID(),kind,title,prompt,position:{x:0,y:0},rule:'ai',mode:'brief',skills:[],tool:'count_weekdays',...online,...values}
 }
 export function path(graph:Graph,id:string,port:Port) {
   return graph.links.find(l=>l.from===id && l.port===port)?.to
+}
+export function firstStep(graph:Graph) {
+  const start=graph.steps.find(s=>s.kind==='start')
+  const id=start && path(graph,start.id,'next')
+  return graph.steps.find(n=>n.id===id)
 }
 export function connect(graph:Graph,from:string,port:Port,to:string):Graph {
   const links=graph.links.filter(l=>l.from!==from || l.port!==port)
@@ -140,6 +147,13 @@ export function templates():Template[] {
         step('output','Weekly update'))},
     {name:'Working days',description:'Try a read-only MCP tool without needing the model.',sample:'',
       graph:chain(step('start'),step('tool','Count weekdays'),step('output','Date report'))},
+    {name:'Web briefing',description:'Read a public page and inspect a cited summary.',sample:'',
+      graph:chain(step('start','Local notes'),step('web','Public lookup','https://en.wikipedia.org/wiki/Apollo_11',{webMode:'page'}),
+        step('output','Cited briefing'))},
+    {name:'Deep Research report',description:'Compare public sources within a budget and check the report.',sample:'',
+      graph:chain(step('start','Local notes'),step('research','Compare sources','How do MLX and Core ML compare for on-device machine learning on Apple silicon?'),
+        step('review','Check the report','Review the cited findings and any gaps in the evidence. Edit the report before continuing.'),
+        step('output','Reviewed report'))},
     {name:'Blank workflow',description:'Start with an input and output. Insert your own steps.',sample:'',
       graph:chain(step('start'),step('output'))},
   ]
@@ -147,8 +161,9 @@ export function templates():Template[] {
 
 // Store configuration only. Inputs, MCP arguments, project access and run history live outside this graph.
 export function encode(graph:Graph) {
-  return JSON.stringify({version:1,steps:graph.steps.map(({id,kind,position,title,prompt,mode,rule,skills,tool,incoming})=>
-    ({id,kind,position:{x:position.x,y:position.y},title,prompt,mode,rule,skills:skills.filter(id=>!id.startsWith('tab/')),tool,...(incoming?{incoming:true}:{})})),
+  return JSON.stringify({version:1,steps:graph.steps.map(({id,kind,position,title,prompt,mode,rule,skills,tool,incoming,webMode,searches,pages})=>
+    ({id,kind,position:{x:position.x,y:position.y},title,prompt,mode,rule,skills:skills.filter(id=>!id.startsWith('tab/')),tool,...(incoming?{incoming:true}:{}),
+      ...(kind==='web'?{webMode}:kind==='research'?{searches,pages}:{})})),
     links:graph.links.map(({from,to,port})=>({from,to,port}))})
 }
 export function decode(json:string,tools:string[]):Graph {
@@ -162,6 +177,9 @@ export function decode(json:string,tools:string[]):Graph {
         typeof s.title!=='string' || s.title.length>60 || typeof s.prompt!=='string' || s.prompt.length>4000 ||
         !Array.isArray(s.skills) || s.skills.length>3 || s.skills.some((id:unknown)=>typeof id!=='string' || !/^(vault|superpowers)\/[a-z0-9-]{1,100}$/.test(id)) ||
         !['meeting','brief','edit'].includes(s.mode) || !['ai','contains','above'].includes(s.rule) ||
+        (s.webMode!==undefined && (s.kind!=='web'||!['page','search'].includes(s.webMode))) ||
+        (s.searches!==undefined && (s.kind!=='research'||!Number.isInteger(s.searches)||s.searches<1||s.searches>4)) ||
+        (s.pages!==undefined && (s.kind!=='research'||!Number.isInteger(s.pages)||s.pages<0||s.pages>8)) ||
         (s.incoming!==undefined && (s.incoming!==true || s.kind!=='tool' || !['summarize_csv','find_passages'].includes(s.tool))) ||
         !tools.includes(s.tool) || !s.position || [s.position.x,s.position.y].some(n=>!Number.isFinite(n) || Math.abs(n)>1e6)) invalid()
     ids.add(s.id)

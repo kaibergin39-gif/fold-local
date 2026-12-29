@@ -74,7 +74,8 @@ async def unlock(request: Request):
     if not payload.passphrase.strip():
         raise HTTPException(422, "Use a passphrase of at least 12 characters.")
     token = await v.unlock(payload.passphrase, payload.create)
-    return {**snapshot(v), "token": token}
+    return {**snapshot(v), "token": token, "activity_mode": v.data.activity_mode,
+            "activity_revision": v.data.activity_revision, "activity_titles": v.data.activity_titles}
 
 
 def clean(value, size):
@@ -259,6 +260,19 @@ async def manage(request: Request):
 
     def change(d: Archive):
         p = find(d.projects, pid)
+        # A run can combine multiple private sources. Invalidate dependent
+        # checkpoints and deliveries when a source is removed or corrected.
+        if op in ("edit", "remove", "delete"):
+            cancel.extend(job.id for job in d.agent_schedules if job.project == pid)
+            # Keep completed results that did not use this source. Pending
+            # checkpoints bind to the previous project scope and cannot resume.
+            d.inbox = [
+                run for run in d.inbox if run.project != pid or
+                (op != "delete" and run.status in ("done", "stopped", "failed") and
+                 all(cmd.item not in row.get("documents", ()) for row in run.trace))
+            ]
+            if op == "delete":
+                d.agent_schedules = [job for job in d.agent_schedules if job.project != pid]
         if op == "rename":
             p.name = clean(cmd.name, 80)
         elif op == "delete":

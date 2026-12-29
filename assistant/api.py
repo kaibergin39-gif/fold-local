@@ -22,8 +22,8 @@ from .research import research
 from .research_sources import ResearchRequest
 from .retrieval import ProjectView, clarify_ids, follow_up, missing_evidence
 from .runtime import HOST, MODEL, LocalModel
-from . import projects, workflows, connectors, voice, skills, scan, sheet_api
-from . import mac_imports, library_checks, github_brief, agent_templates
+from . import activity, projects, workflows, connectors, voice, skills, scan, sheet_api
+from . import mac_imports, library_checks, github_brief, agent_templates, agent_jobs
 from .schedules import run_clock
 from .vault import Vault
 
@@ -347,7 +347,7 @@ async def chat(request: Request):
     return DeviceStream(generate(), media_type="application/x-ndjson")
 
 
-for group in (projects, workflows, connectors, voice, skills, sheet_api, scan,
+for group in (activity, agent_jobs, projects, workflows, connectors, voice, skills, sheet_api, scan,
               mac_imports, library_checks, github_brief, agent_templates):
     app.include_router(group.router)
 app.mount("/", StaticFiles(directory=DIST, html=True, check_dir=False), name="browser")

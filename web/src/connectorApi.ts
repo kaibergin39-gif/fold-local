@@ -1,5 +1,6 @@
 import type { Attachment } from './client'
-import type { Tool } from './connectorCatalog'
+import { tools, type Tool } from './connectorCatalog'
+import { logged, type Usage } from './activityLog'
 export type { Tool }
 
 export type Draft = {tool:Tool;start?:string;end?:string;days?:number;phrase?:string;key?:string;value?:string;
@@ -19,7 +20,23 @@ async function responseData<T>(response:Response):Promise<T> {
   if (!response.ok || value===undefined) throw new Error(value?.detail || 'Check that Fold is running.')
   return value
 }
-export async function request<T>(path:string, data:object, signal?:AbortSignal):Promise<T> {
+function usage(path:string,data:object):Usage|undefined {
+  const {call,decision}=data as {call?:Call;decision?:string}
+  const approval=decision==='deny'||decision==='remember'||decision==='granted'?decision:'once'
+  switch(path) {
+    case 'run': return call && Object.hasOwn(tools,call.tool)?{action:'mcp',tools:[call.tool],approval}:undefined
+    case 'scan': return {action:'scan',attachment:true}
+    case 'github/run': return {action:'github',approval}
+    case 'research/crossref': return {action:'crossref',approval}
+    case 'research/zotero': return {action:'zotero'}
+    case 'mac/run': return {action:'mac',intent:'import',approval}
+    default: return
+  }
+}
+export async function request<T>(path:string, data:object, signal?:AbortSignal, log=true):Promise<T> {
+  return logged(log?usage(path,data):undefined,()=>call<T>(path,data,signal),signal)
+}
+async function call<T>(path:string,data:object,signal?:AbortSignal):Promise<T> {
   return responseData(await fetch('/api/connectors/' + path, {
     method:'POST', headers:{'content-type':'application/json','x-fold':'1'}, signal,
     body:JSON.stringify(data),
