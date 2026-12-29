@@ -86,3 +86,75 @@ dialog:has(.connectors) { width: min(680px, calc(100% - 28px)); max-height: 94dv
   .connectors .confirm { gap: 6px }
   .connectors .confirm button { font-size: 13px; padding-inline: 10px }
 }
+.connectorCategories, .connectorDownloads { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:17px 0 10px }
+.connectorCategories button, .connectorDownloads button, .normalChat {
+  font-size:13px; font-weight:520; padding:6px 10px; color:var(--muted); border-radius:8px;
+}
+.connectorCategories button:hover, .connectorDownloads button:hover, .normalChat:hover { background:var(--hover) }
+.connectorCategories button[aria-pressed=true] { color:var(--accent); background:var(--tint) }
+.connectorCategories + .connectorGrid { margin:8px 0 19px }
+.connectorCategories + .connectorGrid button { padding:11px 12px }
+.connectors dl > div { display:contents }
+.connectors dt { max-width:9em }
+.connectors dd, .connectors select { min-width:0 }
+.connectors fieldset select, .connectors fieldset textarea {
+  width:100%; min-width:0; color:var(--ink); background:var(--bg); font:inherit; font-size:14px; font-weight:420;
+  padding:9px 11px; border:1px solid var(--outline); border-radius:10px; margin-top:6px;
+}
+.connectors fieldset textarea { white-space:pre; tab-size:8; line-height:1.55; resize:vertical; font-family:ui-monospace,monospace }
+.connectors fieldset .connectorRemember input { margin:0; height:18px; width:18px; flex:none }
+.connectors fieldset .full { grid-column:1/-1; min-width:0 }
+.connectorFile .attention { color:var(--danger) }
+.connectors .scanButton { align-self:end; margin-top:8px }
+.normalChat { color:var(--accent); margin:4px 0 0 -8px }
+.connectorDownloads { margin-top:8px; margin-left:-8px }
+.connectorDownloads button { color:var(--accent) }
+.connectorDownloads small { margin:0 0 0 6px }
+.connectorBlocked { width:100%; border:1px solid var(--border); background:var(--soft); border-radius:11px;
+  padding:12px 14px; gap:10px; margin-top:20px; font-size:13px; color:var(--text); white-space:normal; text-align:left }
+.connectorBlocked span { flex:1 }
+.connectorBlocked b { font-size:12px; color:var(--muted); font-weight:530 }
+.connectorBlocked:hover { background:var(--hover) }
+.corporateNotice { width:min(440px,calc(100% - 32px)) }
+.corporateNotice .dialogBody > svg, .chatToolResult b { color:var(--accent) }
+.corporateNotice h2 { font-size:20px; margin:8px 0 12px }
+.chatToolResult b { display:block; font-size:13px; font-weight:560; margin-bottom:7px }
+.chatToolResult pre { font:inherit; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:6; margin:0 }
+@media (max-width:530px) {
+  .connectorCategories { gap:3px }
+  .connectorCategories button { font-size:12px; padding:5px 6px }
+  .connectors .connectorNav > span { display:none }
+  .connectors dt { max-width:5.5em }
+  .connectors dd { min-width:0 }
+  .connectors dl { gap:8px; padding:12px }
+}
+@container (min-width:642px) and (max-width:740px) {
+  .composer .toolRow.chatTools .tool { font-size:12px; padding-inline:4px; gap:4px }
+  .composer .toolRow.chatTools .tool svg { width:16px }
+}
+@container (max-width:641px) {
+  .composer .toolRow.chatTools .tool { font-size:0!important; width:35px; padding:0!important; gap:0!important }
+  .composer .toolRow.chatTools .tool svg { display:block; width:18px!important }
+}
+@container (max-width:407px) {
+  .composer .toolRow.chatTools .tool, .composer .toolRow.chatTools .micTool { width:30px }
+}
+@container (max-width:325px) {
+  .composer .toolRow.chatTools .tool, .composer .toolRow.chatTools .micTool { width:25px }
+}
+.connectorFlow { display:flex; align-items:center; width:100%; justify-content:space-between; margin:11px 0; gap:9px;
+  padding:13px 15px; border:1px solid var(--border); border-radius:12px; color:var(--text); white-space:normal; text-align:left }
+.connectorFlow:hover { background:var(--soft) }
+.connectorFlow svg { color:var(--accent) }
+.connectorFlow small, .flowTool small { margin-top:4px }
+.flowProgress,.flowTool { margin-bottom:16px }
+.connectors .flowProgress > span { color:var(--accent); font-weight:550 }
+@media (max-width:470px) {
+  .connectorNav .segmented { width:100%; justify-content:space-between }
+  .connectors .connectorNav .segmented button { font-size:11.5px; padding-inline:5px }
+}
+
+@media (max-width:348px) {
+  .composer .toolRow.chatTools { gap:0 }
+  .composer .toolRow.chatTools .micTool + .send { margin-left:0 }
+}

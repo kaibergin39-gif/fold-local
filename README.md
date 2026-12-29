@@ -17,7 +17,7 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 | [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open citations to check the original text. |
 | [Web and research](docs/previews/research-report.png) | Search or read a public page. Choose a [short report](docs/research-example.md) or [Deep Research](docs/quality.md#deep-research), approve a browsing budget, inspect citations and export Markdown. |
 | [Workflows](docs/workflows.md) | Run specialist agents to draft a meeting follow-up, write a brief or edit a document. Inspect progress, source checks and built-in quality tests. |
-| [MCP connectors](docs/connectors.md) | Approve read-only tools to shift deadlines, count weekdays, find text and profile CSV files. Revoke permissions at any time. |
+| [MCP connectors](docs/connectors.md) | Choose from 13 reviewed local tools in chat. Compare Excel sheets and documents, read scans, plan meetings and export Word or PowerPoint files. |
 | [Schedules](docs/projects.md#schedule-an-offline-task) | Run reminders, project questions or workflows once, daily or weekly while your Mac is awake, Fold is running and the vault is unlocked. |
 | [Voice](docs/voice.md) | Dictate a message or transcribe a recording with timestamps. Turn selected passages into meeting notes. |
 | [Images](docs/previews/rendered.png) | Generate images from a prompt or edit a reference image. Chat pauses during rendering to free memory. |
@@ -35,7 +35,7 @@ Fold uses **Pydantic AI** for agents, function calls and structured outputs. A l
 
 ## Install
 
-You’ll need an Apple silicon Mac running macOS 26, Git, Python 3 with pip, and Node.js 24 with npm. Fold was tested on a 16 GB M4. Setup needs internet access to download dependencies and models.
+You’ll need an Apple silicon Mac running macOS 26, Git, Python 3 with pip, and Node.js 24 with npm. Fold was tested on a 16 GB M4. Setup needs internet access to download dependencies and models. For local OCR and native Mac imports, install Xcode Command Line Tools with the macOS 26 SDK.
 
 Run these commands in Terminal.
 
@@ -71,5 +71,7 @@ Imported skills stay in the tab unless you unlock **Projects** and choose **Save
 **Save important chats to a project before refreshing or closing the tab.** Unsaved chats disappear. Keep your vault passphrase safe. Fold has no password recovery.
 
 Model inference stays on your Mac. When you approve **Web** or **Research**, Fold sends queries to Mwmbl or requests pages from public websites. Keep private details out of the web field and research topic. Fold excludes project context from these requests.
+
+[Optional connectors](docs/connectors.md#optional-apps) can search a local Zotero library, read approved local calendars and reminders, or send reviewed requests to Crossref and GitHub. Microsoft 365 is disabled.
 
 See [quality checks and model comparison](docs/quality.md) for what Fold verifies and where it can still make mistakes.

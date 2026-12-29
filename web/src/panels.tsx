@@ -9,7 +9,7 @@ import type { ActionItem } from './ActionItems'
 import { ResearchApproval } from './Research'
 import { actionPrompt, prompts } from './prompts'
 import { conversationText, type ChatScope } from './projectApi'
-import { ConnectorsPanel } from './Connectors'
+export const ConnectorsPanel=lazy(()=>import('./Connectors').then(m=>({default:m.ConnectorsPanel})))
 
 const ProjectsPanel=lazy(()=>import('./Projects').then(m=>({default:m.ProjectsPanel})))
 const WorkflowsPanel=lazy(()=>import('./Workflows').then(m=>({default:m.WorkflowsPanel})))
@@ -133,8 +133,8 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
         chatScope={current.project} review={panel==='review'?review:undefined} onDraft={draftTasks} insert={insertLocal} attach={attachLocal}/>}
       {panel==='workflows' && <WorkflowsPanel initial={current.draft || current.file?.text || ''} insert={openDraft} onReview={reviewItems} close={dismiss}/>}
       {panel==='voice' && <VoicePanel actions={text=>openDraft(actionPrompt.prompt+text,true)} actionLimit={24000-actionPrompt.prompt.length} capacity={Math.max(0,24000-current.draft.length-2)} insert={insertLocal} close={dismiss}/>}
+      {panel==='connectors' && <ConnectorsPanel insert={insertLocal} close={dismiss}/>}
     </Suspense>
-    {panel==='connectors' && <ConnectorsPanel insert={insertLocal} close={dismiss}/>}
     {panel === 'research' && <ResearchApproval draft={researchDraft} selection={selection} disabled={busy || state !== 'ready'}
       approve={approveResearch} cancel={dismiss}/>}
     {panel === 'search' && <>
@@ -186,7 +186,8 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
       <p><b>Chats and saved replies</b> stay in this tab’s memory. Refresh or close the tab to clear them. The model may keep recent context in memory until you stop Fold.</p>
       <p><b>Skills</b> guide one local reply. Imported instructions stay in this tab unless you save them to the encrypted vault. Only attach skills you trust. They can influence how Fold uses your chat and documents.</p>
       <p><b>Projects</b> stores selected text and search vectors in encrypted files. Choose a project in chat to use its files and optional personal memory. Web and Research skip project context. Lock removes source cards and stops scheduled work. Existing replies remain in this tab until cleared.</p>
-      <p><b>Voice</b> uses local Whisper. Recording starts only when you choose it. Get permission from everyone first. <b>Connectors</b> run reviewed tools locally with the data you select.</p>
+      <p><b>Voice</b> uses local Whisper. Recording starts only when you choose it. Get permission from everyone first.</p>
+      <p><b>Connectors</b> run approved tools on selected data. Mac imports need separate permission. Optional Crossref and GitHub lookups send the identifiers and searches shown in the review. Those services see your IP address. Microsoft 365 is disabled.</p>
       <p><b>Web</b> is off by default. For one message, send a search to Mwmbl or a link to a public HTTPS site. The service sees your IP address. Keep sensitive data and private links out of the web field. The rest of the chat and your files stay on this Mac.</p>
       <p>Search returns excerpts. Select <b>Read in Fold</b> to review a page request. <b>Ask this page</b> reuses the article text in this tab without another visit. Opening a source link visits the site in your browser.</p>
       <p><b>Research</b> can run multiple searches and open public results after you approve a budget. Only the topic goes into planning. Mwmbl sees the generated queries and visited sites see your IP address. Each new run needs approval.</p>

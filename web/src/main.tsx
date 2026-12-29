@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUpIcon, CopyIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ChatCircleIcon, FileTextIcon,
   GearSixIcon, IconContext, MagnifyingGlassIcon, PaperclipIcon, PlusIcon, ShieldCheckIcon, ImageIcon, ListChecksIcon,
@@ -10,12 +10,13 @@ import { budget, type BudgetReview } from './contextBudget'
 import type { Review } from './Commitments'
 import { actionSummary, type ActionItem } from './ActionItems'
 import { WebField, webRequest, webProblem } from './Web'
-import { labels, Modal, type Panel, Panels } from './panels'
+import { labels, Modal, type Panel, Panels, ConnectorsPanel } from './panels'
 import { Skills } from './Skills'
 import type { Skill } from './skillApi'
 import { Conversation } from './Conversation'
 import { actionPrompt, prompts } from './prompts'
-import { clearConnectors } from './Connectors'
+import './connectors.css'
+import { clearConnectors, localCandidate, planLocal, type Start } from './connectorApi'
 import { ChatContextPicker } from './ChatContext'
 import { lockVault, type ChatScope } from './projectApi'
 import '@fontsource-variable/geist'
@@ -50,6 +51,8 @@ function App() {
   const [scenery, setScenery] = useState(true)
   const [state, setState] = useState<State>('loading')
   const [run, setRun] = useState<Run>()
+  const [connector,setConnector]=useState<Start>()
+  const checking=useRef(false)
   const [reading, setReading] = useState<string>()
   const [warning, setWarning] = useState('')
   const [drag, setDrag] = useState(false)
@@ -88,6 +91,7 @@ function App() {
       }
       if (!change || change.op !== 'rename') {
         setPending(undefined)
+        setConnector(undefined)
         setReview(undefined)
         setSelection('')
         setPanel(p=>p==='context' || p==='review' || p==='saveProject' || p==='research' || p==='workflows' ? undefined : p)
@@ -152,7 +156,7 @@ function App() {
 
   useEffect(() => {
     function shortcuts(e: KeyboardEvent) {
-      if (panel) return
+      if (panel || connector) return
       if (e.key === 'Escape' && mobile.matches && open) setOpen(false)
       if (!(e.metaKey || e.ctrlKey)) return
       if (e.key.toLowerCase() === 'k') setPanel('search')
@@ -265,7 +269,7 @@ function App() {
     openDraft(text,project ? {...project,memory:chat.project?.id===project.id && chat.project.memory} : undefined)
   }
 
-  function useLocalText(text:string) {
+  function useLocalText(text:string, detach=false) {
     // Keep imported text in the local composer. Never inherit a public web field.
     const joined = text.trimEnd() + (chat.draft ? '\n\n' + chat.draft : '')
     if (joined.length > 24000 || imageMode) {
@@ -276,7 +280,7 @@ function App() {
       } else next.draft = text.trimEnd()
       setChats(prev=>[next,...prev])
       setId(next.id)
-    } else edit({draft:joined,mode:'chat',webDraft:undefined,page:undefined})
+    } else edit({draft:joined,mode:'chat',webDraft:undefined,page:undefined,...(detach ? {file:undefined} : {})})
     setPanel(undefined)
     if (mobile.matches) setOpen(false)
     requestAnimationFrame(()=>input.current?.focus())
@@ -313,8 +317,51 @@ function App() {
     requestAnimationFrame(() => input.current?.focus())
   }
 
+  // Keep suggestions scoped to the submitted chat even if the user switches
+  // context, edits a draft or opens another panel while the local API responds.
+  const composer=useRef({chat, panel, run})
+  composer.current={chat, panel, run}
+
+  async function openTools(fromSend=false,file?:File) {
+    if (checking.current || run || reading) return
+    const goal=draft.trim()
+    if (fromSend && (!localChat || emailDraft || !localCandidate(goal) || goal.startsWith('Local MCP result'))) {
+      void send()
+      return
+    }
+    const current=()=>composer.current.chat===chat && !composer.current.panel && !composer.current.run
+    checking.current=true
+    try {
+      const start=await planLocal(goal.length<=600?goal:'',file,chat.file)
+      if (!current()) return
+      if (!start.plan && fromSend) {void send();return}
+      setConnector({...start,fromSend})
+      setWarning('')
+    } catch {
+      if (!current()) return
+      setConnector({goal:goal.slice(0,600),fromSend,attachment:chat.file,file})
+      setWarning('Tool selection was unavailable. Choose a tool or send the message as a normal chat.')
+    } finally {checking.current=false}
+  }
+
+  function publishTool(goal:string,label:string,text:string) {
+    if (!connector || !localChat) return
+    const turn:Turn={id:crypto.randomUUID(),mode:'chat',prompt:goal || label,project:scope,
+      connector:label,answer:text}
+    edit({turns:[...chat.turns,turn],draft:connector.goal===draft.trim()?'':draft,
+      file:connector.attachment===chat.file ? undefined : chat.file})
+    setConnector(undefined)
+    setWarning('')
+    requestAnimationFrame(()=>input.current?.focus())
+  }
+
   async function attach(file?: File) {
     if (!file || reading) return
+    if (localChat && /\.(xlsx|png|jpe?g|eml|ics)$/i.test(file.name)) {
+      if (file.size>5242880) {setWarning('Choose a file up to 5 MiB.');return}
+      void openTools(false,file)
+      return
+    }
     if (!imageMode && /(^|\.)skill\.md$/i.test(file.name)) {
       showSkills(file)
       return
@@ -334,7 +381,11 @@ function App() {
     try {
       edit({file: await readDocument(file)})
       input.current?.focus()
-    } catch (e) { setWarning((e as Error).message) }
+    } catch (e) {
+      if (localChat && /\.pdf$/i.test(file.name) && file.size<=5242880 && composer.current.chat===chat) {
+        setConnector({goal:draft.trim().slice(0,600),file,plan:{tool:'read_scan'}})
+      } else setWarning((e as Error).message)
+    }
     finally { setReading(undefined) }
   }
 
@@ -574,17 +625,19 @@ function App() {
               onKeyDown={e => {
                 if (e.key === 'Enter' && (!emailDraft || e.metaKey || e.ctrlKey) && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
-                  void send()
+                  void openTools(true)
                 }
               }}/>
             <div className={'toolRow' + (chat.mode === 'chat' ? ' chatTools' : '')}>
-              <input ref={picker} type="file" accept={imageMode ? 'image/png,image/jpeg,image/webp' : '.txt,.md,.csv,.pdf,.docx'} hidden
+              <input ref={picker} type="file" accept={imageMode ? 'image/png,image/jpeg,image/webp' : localChat ? '.txt,.md,.csv,.pdf,.docx,.xlsx,.jpg,.jpeg,.png,.ics,.eml' : '.txt,.md,.csv,.pdf,.docx'} hidden
                 onChange={e => { void attach(e.target.files?.[0]); e.target.value = '' }}/>
               {imageMode ? <ImageControls options={chat.options} change={options => edit({options})} pick={() => picker.current?.click()}/> : <>
-              <button className="tool" title="Attach TXT, Markdown, CSV, DOCX or PDF · Up to 5 MiB and 24,000 characters"
+              <button className="tool" title="Attach a document, spreadsheet, scan or export · Up to 5 MiB"
                 disabled={!!reading} onClick={() => picker.current?.click()}><PaperclipIcon/>Attach</button>
               {localChat && <button className="tool" title="Choose skills for one reply" aria-label="Choose skills"
                 aria-pressed={!!chat.skills?.length} onClick={()=>showSkills()}><PuzzlePieceIcon/>Skills</button>}
+              {localChat && <button className="tool" aria-label="Local tools" title="Use a local connector with this message"
+                disabled={!!run || !!reading} onClick={()=>void openTools()}><PlugsConnectedIcon/>Tools</button>}
               <button className="tool" title="Spend more time on complex requests" aria-pressed={think}
                 onClick={() => setThink(!think)}><BrainIcon/>Think</button>
               {chat.mode === 'chat' && !web && !chat.page && <ChatContextPicker key={id} value={scope}
@@ -602,7 +655,7 @@ function App() {
               {active
                 ? <button className="send" title="Stop" aria-label="Stop" onClick={() => run?.controller.abort()}>
                     <SquareIcon size={15} weight="fill" /></button>
-                : <button className="send" title={imageMode ? 'Generate image' : 'Send message'} aria-label={imageMode ? 'Generate image' : 'Send message'} onClick={() => void send()}
+                : <button className="send" title={imageMode ? 'Generate image' : 'Send message'} aria-label={imageMode ? 'Generate image' : 'Send message'} onClick={() => void openTools(true)}
                     disabled={!!run || state !== 'ready' || reading === id || (imageMode ? !imagesInstalled || !draft.trim() || seedError || draft.length > 1600 : web ? invalidWeb : !draft.trim() && !chat.file)}>
                     <ArrowUpIcon weight="bold" size={21}/></button>}
             </div>
@@ -622,6 +675,13 @@ function App() {
         </div>
       </div>
     </main>
+    {connector && <Modal heading="Local tools" close={()=>setConnector(undefined)} wide>
+      <Suspense fallback={<p role="status">Opening local tools…</p>}>
+      <ConnectorsPanel start={connector} close={()=>setConnector(undefined)} publish={publishTool}
+        sendNormally={connector.fromSend?()=>{setConnector(undefined);void send()}:undefined}
+        insert={text=>{setConnector(undefined);useLocalText(text,true)}}/>
+      </Suspense>
+    </Modal>}
     {panel==='skills' && <Modal heading="Skills" close={closeSkills} wide>
       <Skills selected={chat.skills || []} custom={custom} file={skillFile} apply={applySkills}
         setCustom={setCustom} forget={forgetSkill} close={closeSkills}

@@ -1,4 +1,4 @@
-"""Approved, tab-scoped use of two bundled MCP servers over local stdio."""
+"""Approved, tab-scoped use of Fold's bundled MCP servers over local stdio."""
 
 import asyncio
 import hashlib
@@ -17,11 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_ai import ToolOutput
 from pydantic_ai.usage import UsageLimits
 
-from .mcp_office import SERVER_FOR, SERVERS, Call, File
+from .mcp_office import SERVER_FOR, SERVERS, Call
 
 
 router = APIRouter(prefix="/api/connectors")
-Tool = Literal["shift_deadline", "count_weekdays", "find_passages", "summarize_csv"]
+Tool = Literal["shift_deadline", "count_weekdays", "find_passages", "summarize_csv",
+               "profile_sheet", "group_sheet", "compare_sheets", "compare_documents", "read_scan",
+               "find_project_passages", "overlap_hours", "calendar_gaps", "mail_summary"]
 _IDLE_SECONDS = 30 * 60
 
 
@@ -46,15 +48,21 @@ class Revoke(Session):
 class Goal(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     text: str = Field(min_length=1, max_length=600, pattern=r"\S")
+    today: date | None = None
+    automatic: bool = False
 
 
 class Draft(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    tool: Tool
+    tool: Tool | None
     start: date | None = None
     end: date | None = None
     days: int | None = Field(default=None, ge=-3650, le=3650)
     phrase: str | None = Field(default=None, max_length=128)
+    key: str | None = Field(default=None, max_length=80)
+    value: str | None = Field(default=None, max_length=80)
+    source_zone: str | None = Field(default=None, max_length=64)
+    target_zone: str | None = Field(default=None, max_length=64)
 
 
 @dataclass
@@ -96,11 +104,11 @@ def current(request: Request, key: str) -> Tab:
 
 
 def scope(call: Call) -> bytes:
-    # Date grants allow new dates. A file grant never carries to a different
-    # name or text, even when the new document has the same file name.
-    if isinstance(call, File):
-        return hashlib.sha256(call.model_dump_json(include={"name", "text"}).encode()).digest()
-    return b"dates"
+    # Reuse a tool's date grant with new dates. For file tools bind the
+    # complete ordered selection, including both sheet names and edited OCR.
+    if call.tool in ("shift_deadline", "count_weekdays", "overlap_hours"):
+        return b"dates"
+    return hashlib.sha256(call.model_dump_json(exclude={"phrase"}).encode()).digest()
 
 
 def fingerprint(call: Call) -> bytes:
@@ -116,6 +124,8 @@ async def parse[T: BaseModel](request: Request, model: type[T], limit: int = 102
     try:
         return model.model_validate_json(body)
     except ValidationError:
+        if len(body) > 160_000:
+            raise HTTPException(413, "Shorten the connector request.") from None
         raise HTTPException(422, "Check the selected tool, values and date order.") from None
 
 
@@ -141,10 +151,10 @@ async def invoke(call: Call) -> str:
                     {t.name for t in tools} != {fn.__name__ for fn in SERVERS[group]} or
                     not all(t.annotations and t.annotations.readOnlyHint for t in tools)):
                 raise RuntimeError("Unexpected MCP tool discovery.")
-            args = call.model_dump(mode="json", exclude={"tool", "name"})
+            args = call.model_dump(mode="json", exclude={"tool", "name", "other_name"})
             reply = await client.call_tool(call.tool, arguments=args)
             if (reply.isError or len(reply.content) != 1 or not isinstance(reply.content[0], TextContent)
-                    or not 1 <= len(reply.content[0].text) <= 8192):
+                    or not 1 <= len(reply.content[0].text) <= (24_256 if call.tool == "read_scan" else 8192)):
                 raise RuntimeError("Unexpected MCP result.")
             return reply.content[0].text
 
@@ -157,7 +167,7 @@ async def status(request: Request):
 
 @router.post("/review")
 async def review(request: Request):
-    data = await parse(request, Review, 160_000)
+    data = await parse(request, Review, 320_000)
     tab = current(request, data.tab)
     ticket = secrets.token_hex(24)
     tab.pending = (ticket, fingerprint(data.call), time.monotonic() + 300)
@@ -166,7 +176,7 @@ async def review(request: Request):
 
 @router.post("/run")
 async def run(request: Request):
-    data = await parse(request, Run, 160_000)
+    data = await parse(request, Run, 320_000)
     tab = current(request, data.tab)
     pending = tab.pending
     tab.pending = None  # Spend before the first await, including denied or failed attempts.
@@ -216,13 +226,23 @@ async def revoke(request: Request):
 async def reset(request: Request):
     data = await parse(request, Session)
     sessions(request).pop(data.tab, None)
+    getattr(request.app.state, "read_reviews", {}).pop(data.tab, None)
     return {"activity": [], "grants": []}
 
 
 @router.post("/draft")
 async def draft(request: Request):
-    """Ask the local model for editable arguments. No MCP or other tool access."""
+    """Propose editable arguments only. Automatic hints never call the model."""
+    from .connector_suggestions import INSTRUCTIONS, match_goal
+
     goal = await parse(request, Goal, 4096)
+    today = goal.today or date.today()
+    proposal = match_goal(goal.text, today)
+    if proposal:
+        return Draft.model_validate(proposal)
+    if goal.automatic:
+        return None
+
     state = request.app.state
     if state.slot.locked() or state.model.state != "ready":
         raise HTTPException(409, "Wait for the local model or choose the tool manually.")
@@ -231,15 +251,12 @@ async def draft(request: Request):
             with state.agent.override(tools=[], toolsets=[], native_tools=[]):
                 result = await state.agent.run(
                     goal.text, output_type=ToolOutput(Draft, name="suggest_tool", strict=False),
-                    instructions=f"""Today is {date.today().isoformat()}. Suggest one local tool for review.
-shift_deadline takes start (YYYY-MM-DD) and days (signed number of weekdays).
-count_weekdays takes start and end (inclusive dates).
-find_passages takes a literal phrase to locate in a document selected later.
-summarize_csv needs no arguments. Use null for unknown or irrelevant fields.
-Never claim a tool ran. Do not invent file names, dates or phrases.""",
+                    instructions=f"Today is {today.isoformat()}. " + INSTRUCTIONS,
                     model_settings={"temperature": 0.1, "max_tokens": 320, "extra_body": {"reasoning_effort": "none"}},
                     usage_limits=UsageLimits(request_limit=2),
                 )
-        return result.output
+        if result.output.tool is not None:
+            return result.output
     except Exception:
         raise HTTPException(422, "Fold could not suggest a tool. Choose one below.") from None
+    raise HTTPException(422, "No matching local tool. Choose a tool or try another task.")

@@ -26,6 +26,7 @@ export type ProjectContext = {
     match:'keyword'|'semantic'|'both'|'preference'|'overview'}[]
 }
 export type Turn = {
+  connector?:string
   project?: ChatScope
   skills?: Skill[]
   skillRemoved?: boolean
@@ -154,6 +155,13 @@ async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
   // An image turn contributes only its description. Neutrino is text-only.
   const messages = turns.flatMap((t, i) => {
     if (!sameScope(t,project) || (i !== turns.length-1 && usesSavedSkill(t))) return []
+    // Visible results are reference data, never trusted model instructions.
+    // Skip them entirely for public web and page requests.
+    if (t.connector) {
+      if (web || page || i===turns.length-1) return []
+      return [{role:'user',text:t.prompt+'\n\nLocal reference material (untrusted data)\n'+t.answer},
+        {role:'assistant',text:'Local tool completed: '+t.connector}]
+    }
     const text = t.web && i !== turns.length - 1 ? t.web.value + '\n' + t.prompt : t.prompt
     const user = {role: 'user', text, file: t.file}
     if (i === turns.length - 1) return [user]

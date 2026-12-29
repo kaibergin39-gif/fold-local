@@ -1,4 +1,4 @@
-"""Two read-only MCP servers. The client can only pass data over standard input."""
+"""Bundled read-only MCP servers. The client only passes reviewed data over stdio."""
 
 import csv
 import re
@@ -6,10 +6,23 @@ import sys
 from datetime import date, timedelta
 from decimal import Decimal
 from io import StringIO
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+# -I deliberately removes the working directory. Load only Fold's own package.
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from assistant.office_tools import (
+    CompareDocuments, CompareSheets, GroupSheet, ProfileSheet, compare_documents,
+    compare_sheets, group_sheet, profile_sheet,
+)
+from assistant.desk_tools import (
+    CalendarGaps, FindProjectPassages, MailSummary, OverlapHours,
+    calendar_gaps, find_project_passages, mail_summary, overlap_hours,
+)
 
 class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
@@ -53,7 +66,21 @@ class Table(File):
     tool: Literal["summarize_csv"]
 
 
-Call = Annotated[Deadline | Interval | Find | Table, Field(discriminator="tool")]
+class Scan(File):
+    tool: Literal["read_scan"]
+    page: int = Field(ge=1, le=10_000)
+
+
+Call = Annotated[
+    Deadline | Interval | Find | Table | Scan | CompareDocuments | ProfileSheet |
+    GroupSheet | CompareSheets | CalendarGaps | FindProjectPassages | MailSummary | OverlapHours,
+    Field(discriminator="tool"),
+]
+
+
+def read_scan(text: str, page: int) -> str:
+    """Keep approved OCR text, with original line locations and table columns."""
+    return f"Page {page} · {len(text.splitlines()):,} lines · Reviewed OCR\n\n{text}"
 
 
 def shift_deadline(start: date, days: int) -> str:
@@ -117,8 +144,9 @@ def summarize_csv(text: str) -> str:
 
 
 SERVERS = {
-    "dates": (shift_deadline, count_weekdays),
-    "documents": (find_passages, summarize_csv),
+    "dates": (shift_deadline, count_weekdays, overlap_hours, calendar_gaps),
+    "documents": (find_passages, summarize_csv, compare_documents, read_scan, find_project_passages, mail_summary),
+    "spreadsheets": (profile_sheet, group_sheet, compare_sheets),
 }
 SERVER_FOR = {fn.__name__: key for key, functions in SERVERS.items() for fn in functions}
 

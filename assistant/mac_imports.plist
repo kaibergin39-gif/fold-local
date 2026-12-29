@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>local.fold.mac-imports</string>
+  <key>CFBundleName</key><string>Fold</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Fold reads only busy times for the selected day in the named On My Mac calendar. It makes no changes.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Fold reads incomplete reminder titles due on the selected day in the named On My Mac list. It makes no changes.</string>
+</dict>
+</plist>

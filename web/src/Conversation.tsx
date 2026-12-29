@@ -168,7 +168,9 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
               <button className="outline" disabled={busy || !t.actions.some(a=>!a.completed)} onClick={()=>draftActions(t)}>Draft follow-up</button>
             </div>}
             {t.image && <ImageResult picture={t.image} turn={t} prepare={prepare}/>}
-            {!t.image && !t.actions && t.answer && <Suspense fallback={<div className="markdown">{t.answer}</div>}>
+            {t.connector && <div className="chatToolResult"><b>Local tool · {t.connector}</b>
+              <pre>{t.answer}</pre></div>}
+            {!t.image && !t.actions && !t.connector && t.answer && <Suspense fallback={<div className="markdown">{t.answer}</div>}>
               {t.research && <ResearchGuide turn={t}/>}
               <div className="markdown"><FormattedReply answer={t.answer} sources={t.sources} research={!!t.research}
                 passages={t.projectContext?.matches} showPassage={t.projectContext ? index=>showPassage(t.id,index) : undefined}/></div>
@@ -211,7 +213,7 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
                   <ArrowsOutSimpleIcon/>Go deeper</button>}
               {t.research && !busy && <button className="retry" onClick={() => reviewBudget(t.research!)}>
                 <ArrowClockwiseIcon/>Review budget</button>}
-              {retry && i === chat.turns.length - 1 && !busy && !t.saved && !t.image && !t.actions && !t.web && !t.research && !t.privateHistory &&
+              {retry && !t.connector && i === chat.turns.length - 1 && !busy && !t.saved && !t.image && !t.actions && !t.web && !t.research && !t.privateHistory &&
                 <button className={t.answer ? 'icon' : 'retry'} title="Retry" aria-label="Retry" onClick={retry}>
                   <ArrowClockwiseIcon/>{!t.answer && 'Retry'}</button>}
             </div>}

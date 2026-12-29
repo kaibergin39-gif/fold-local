@@ -1,0 +1,25 @@
+.libraryChecks { min-width: 0 }
+.libraryChecks .connectorSuggest { margin: 12px 0 7px }
+.libraryChecks .libImport { padding: 5px 0; color: var(--accent); font-size: 13px }
+.libraryChecks .connectorRow { flex-wrap: wrap }
+.libraryChecks .connectorRow > span { flex: 1 1 76px }
+.libraryItems, .libraryReview {
+  margin: 12px 0; padding: 0; max-height: 31dvh; overflow-y: auto;
+  list-style: none; background: var(--soft); border-radius: 12px;
+}
+.libraryItems label, .libraryReview li { display: flex; padding: 12px; gap: 9px; font-size: 13px }
+.libraryItems label+label, .libraryReview li+li { border-top: 1px solid var(--border) }
+.libraryItems input { align-self: flex-start; accent-color: var(--blue); flex: none; margin: 3px 0 0 }
+.libraryItems label { cursor: pointer }
+.libraryItems label:has(input:checked) { background: var(--tint) }
+.libraryReview li { display: block }
+.libraryOnline { border-top: 1px solid var(--border); margin-top: 15px; padding-top: 16px }
+.libraryChecks textarea {
+  border-radius: 10px; border: 1px solid var(--outline); padding: 9px 12px;
+  min-height: 64px; max-height: 126px; font-size: 14px; margin: 10px 0;
+}
+.libraryChecks textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--tint) }
+@media (max-width: 530px) {
+  .libraryChecks textarea { font-size: 16px }
+  .libraryChecks .connectorSuggest button { padding-inline: 5px }
+}

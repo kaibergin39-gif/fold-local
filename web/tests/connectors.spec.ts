@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 
 async function open(page:Page) {
+  const origin=new URL(test.info().project.use.baseURL!).origin
   const button = (name:string | RegExp) => page.getByRole('button',{name,exact:typeof name === 'string'})
   const operations:string[] = []
   const remote:string[] = []
   page.on('request', request => {
     const url = new URL(request.url())
-    if (url.origin !== 'http://127.0.0.1:8765') remote.push(request.url())
+    if (url.origin !== origin) remote.push(request.url())
     if (request.method() === 'POST') operations.push(url.pathname)
   })
   await page.goto('/')

@@ -1,0 +1,15 @@
+.macImports .connectorGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 15px 0 }
+.macImports .connectorGrid button { gap: 8px; padding: 11px 9px; min-width: 0 }
+.macImports .connectorGrid svg { flex-shrink: 0 }
+.macImports fieldset input { width: 100% }
+.macImports p { margin: 12px 0; line-height: 1.55 }
+.macImports dl { grid-template-columns: max-content minmax(0, 1fr) }
+@media (max-width: 580px) {
+  .macImports .connectorGrid button { display: block }
+  .macImports .connectorGrid b { font-size: 13px; margin-top: 5px }
+  .macImports fieldset { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 400px) {
+  .macImports .connectorGrid button { padding: 9px 5px }
+  .macImports .connectorGrid small { display: none }
+}
