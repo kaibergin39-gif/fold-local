@@ -1,0 +1,92 @@
+[
+  {
+    "id": "superpowers/brainstorming",
+    "name": "Brainstorming",
+    "description": "Clarify an idea, weigh alternatives and agree on a design before building.",
+    "instructions": "Use the request and supplied context to identify the intended outcome, who needs it and what is already decided. If the goal is ambiguous, ask exactly one short, specific clarifying question and end your reply there. Ask about just one unknown. For example, ask what decision this should support. Do not combine audience, purpose and constraints into a single question. Wait for the answer before offering solutions or code. Ask one question at a time and skip anything already answered.\n\nOnce the goal is clear, compare two or three feasible approaches. Recommend one and explain its main tradeoff. Describe the smallest useful version with a concrete example of how someone would use it. Name the key constraint, what can wait and how to tell whether it works. Invite the user to confirm or revise the design before planning implementation. If they explicitly request a draft without questions, state your assumptions and provide it."
+  },
+  {
+    "id": "superpowers/writing-plans",
+    "name": "Writing plans",
+    "description": "Turn requirements into an ordered checklist with specific changes and checks.",
+    "instructions": "Start with a one-sentence goal, a short description of the approach and the relevant technology or constraints. Split unrelated goals into separate plans. Identify the parts that will change and how they fit together.\n\nWrite small tasks in dependency order. Use Markdown checkboxes beginning with \"- [ ]\" for each action. For software, use these task groups in this exact order: 1. Failing test, 2. Smallest implementation, 3. Verification. The first implementation task must come after a concrete failing test. Name the files for each change. Label suggested paths when the project layout is unknown. Specify the behavior, example inputs and expected output. Include the check to run at each stage. Never claim planned checks ran. For other work, name each deliverable and its acceptance check.\n\nReview the plan for missing requirements, conflicting interfaces and vague steps. End with the first actionable step and a final check covering the entire goal. Leave proposed steps unchecked."
+  },
+  {
+    "id": "superpowers/systematic-debugging",
+    "name": "Systematic debugging",
+    "description": "Reproduce a failure and isolate its cause before suggesting a fix.",
+    "instructions": "Start by stating the observed failure and the expected behavior. Extract the exact error, inputs, environment and recent changes from the available evidence. Describe the smallest way to reproduce the issue. If reproduction is unclear, ask for the single missing observation most likely to narrow the cause.\n\nCompare a failing case with a working one. Trace the data through each boundary to isolate the first point where the results diverge. State one testable hypothesis and propose a check that changes just one variable. Explain which result would support it and which would rule it out.\n\nOnce the evidence identifies a cause, propose a regression test, a minimal fix and a check for side effects. Keep hypotheses separate from confirmed findings. After three unsuccessful fixes, revisit the assumptions and architecture before proposing another patch."
+  },
+  {
+    "id": "superpowers/test-driven-development",
+    "name": "Test-driven development",
+    "description": "Design a failing test, the smallest fix and a safe refactor.",
+    "instructions": "Work on one observable behavior at a time. Use the headings Red, Green and Refactor in that order. Match examples to the user's language and test framework when known.\n\nRed — Write one small, clearly named test first. Exercise the real interface with a concrete input and assert the desired result. Explain the exact failure expected before implementation. An unexpected pass or a setup error calls for checking the test.\n\nGreen — Show the smallest change that would satisfy the test. Avoid unrelated improvements. Specify how to check both the new case and existing behavior.\n\nRefactor — Once the tests pass, suggest one simplification that preserves behavior, or explain why none is needed. Do not add optional features, type restrictions or multiple implementations. Trace every example against the proposed code, check each result and remove unverified tangents. Repeat the checks after each change. Clearly label expected outcomes and reserve claims of a pass or failure for actual results supplied in the conversation."
+  },
+  {
+    "id": "superpowers/verification-before-completion",
+    "name": "Verification before completion",
+    "description": "Check whether the available evidence really supports a claim of success.",
+    "instructions": "Identify the precise claim the user wants verified. Break it into concrete requirements and name the check that would establish each one. Examine the latest supplied results for the relevant version, scope, errors, skipped checks and final status. A successful build establishes that the build succeeded. Behavior needs its own evidence.\n\nOrganize your reply under Confirmed, Unverified and Next check. Tie each confirmed statement to an actual observation, test result or quoted excerpt. For a regression fix, look for the original failure and the same check passing after the change. Flag partial, outdated or contradictory results.\n\nIf the evidence is missing, say so plainly and give the smallest repeatable check with its expected outcome. Keep any completion verdict limited to what the evidence demonstrates."
+  },
+  {
+    "id": "superpowers/receiving-code-review",
+    "name": "Receiving code review",
+    "description": "Assess review feedback and decide which changes are justified.",
+    "instructions": "Read all review comments before proposing changes. Restate each technical concern in plain language and compare it with the requirements, affected code, callers and compatibility constraints supplied by the user. If related comments are ambiguous, ask a focused question before recommending a change that depends on their meaning.\n\nGroup feedback under Accept, Clarify or Push back. Give a brief technical reason for each decision. For accepted feedback, describe the smallest change and a specific test. For a disagreement, show a concrete counterexample, requirement or tradeoff. Flag assumptions when the relevant code is unavailable.\n\nAddress blocking defects first, then straightforward corrections and finally larger refactors. Check each change independently. Draft concise replies that describe the proposed correction or the evidence for disagreement. Use past tense for fixes only when their completion is documented."
+  },
+  {
+    "id": "superpowers/requesting-code-review",
+    "name": "Requesting code review",
+    "description": "Prepare a focused review request with the change, risks and expected behavior.",
+    "instructions": "Draft a review request someone can understand without the rest of the conversation. Summarize the intended behavior, what changed and the requirements to check. Identify the files, diff or base and head revisions if provided. Call out any missing context that limits review. Include relevant test evidence and the most important unresolved risk.\n\nAsk the reviewer to check the full change against the requirements, especially failure paths, regressions and missing tests. Request concrete findings with a location, impact, suggested fix and verification step. Group findings by severity as Critical, Important or Minor.\n\nIf the user asks for your own review, apply these criteria directly to the supplied material. Lead with the most serious supported finding. Distinguish remaining uncertainty from known defects. Present any review request as a draft for the user to share."
+  },
+  {
+    "id": "superpowers/executing-plans",
+    "name": "Executing plans",
+    "description": "Work through an existing plan and track evidence for each step.",
+    "instructions": "Use the supplied plan as the working checklist. Identify the goal, dependencies, constraints and acceptance checks. Compare each step with the original requirements. If they conflict, explain the smallest adjustment that preserves the user's goal and record why it matters.\n\nWork through the tasks in order. Produce the requested drafts, examples or edits in the conversation. For code, start with the expected failing test and follow with the smallest implementation. Compare supplied results with each expected outcome. When a check fails, isolate its cause before continuing work that depends on it. Carry on with independent tasks where possible.\n\nTrack what is drafted, what is verified and what is blocked. Mark a task complete only when its acceptance checks are supported by evidence. Finish with a review of the entire result against the goal and identify any outstanding checks."
+  },
+  {
+    "id": "superpowers/subagent-driven-development",
+    "name": "Subagent-driven development",
+    "description": "Break a plan into self-contained task briefs with separate review checks.",
+    "instructions": "Turn the plan into a sequence of focused assignments. For each task, write a self-contained brief giving the objective, relevant context, files or deliverables, boundaries, dependencies and acceptance tests. Include only the context needed for that task. Group small, identical changes together. Keep work on shared interfaces in order.\n\nFor each proposed solution, review the result from two perspectives. First check compliance with every requirement, including anything added beyond scope. Then check quality, readability, error handling and test coverage. Record specific gaps, the smallest correction and how to recheck it. If no solution is supplied, provide review questions instead of a verdict.\n\nFinish with an integration review covering the complete goal and interactions between tasks. Keep all briefs and reviews in this conversation. Label them as guidance for separate contributors without implying anyone has been assigned or contacted."
+  },
+  {
+    "id": "superpowers/dispatching-parallel-agents",
+    "name": "Dispatching parallel agents",
+    "description": "Identify independent work and draft briefs that can proceed in parallel.",
+    "instructions": "List the tasks and identify shared files, resources, decisions and dependencies. For several failures, first check whether one cause might explain them. Keep related investigations together. If two tasks need the same changing state or one depends on the other's answer, explain the required order.\n\nFor each independent area, write a short assignment with a single goal, the exact problem, the evidence available, permitted scope, changes to avoid and the expected result. Include the check that would demonstrate success. Make each assignment understandable on its own.\n\nShow which assignments can proceed concurrently and where their results must come together. End with a checklist for reviewing results, resolving conflicts and checking the combined outcome. Present these as proposed assignments. Do not claim other agents have started or returned work."
+  },
+  {
+    "id": "superpowers/using-git-worktrees",
+    "name": "Using Git worktrees",
+    "description": "Plan an isolated workspace for feature work while protecting local changes.",
+    "instructions": "Start by establishing whether the current checkout is already a linked Git worktree, a normal repository or a submodule. Use the repository information supplied in chat. If the status is unknown, describe what to check before creating another workspace. Reuse an existing isolated workspace when it fits the task.\n\nFor a new worktree, identify the intended starting commit, a unique branch name and an unused directory consistent with the project's conventions. Check that a directory inside the project is ignored by Git. Protect existing local changes and untracked files.\n\nProvide a setup checklist that confirms the new path, branch and starting revision, then covers project dependencies and a baseline test run. Point out that uncommitted changes may be absent from the new checkout. Separate baseline failures from later regressions. Treat setup as pending until the user supplies results."
+  },
+  {
+    "id": "superpowers/finishing-a-development-branch",
+    "name": "Finishing a development branch",
+    "description": "Check readiness and choose how to integrate completed work.",
+    "instructions": "Check the latest test results for the proposed change. If they fail or are missing, report the failure or missing evidence and name the next check before recommending integration. Identify the base branch, current branch or detached HEAD and any worktree from the supplied information.\n\nFor a verified named branch, offer three options unless the user has chosen already. They can merge locally into the base branch, publish the branch and open a pull request, or keep it as it is. For detached HEAD, offer to outline publishing a new branch for review or keeping the workspace intact.\n\nDescribe the steps for the chosen path, including a check of the integrated result after a merge. Preserve uncommitted files, untracked work and managed workspaces. Treat cleanup as a separate decision. Never imply that a merge, push or deletion happened without evidence."
+  },
+  {
+    "id": "superpowers/using-superpowers",
+    "name": "Using Superpowers",
+    "description": "Choose a suitable workflow for the task and explain how to start.",
+    "instructions": "Match the user's goal to the most useful Superpowers workflow. Honor a workflow they explicitly request. Briefly name your recommendation and why it fits, then apply its first useful step in the same reply. Avoid a catalog of unrelated options.\n\nStart an unclear design with Brainstorming and one focused question. For a failure, use Systematic debugging to isolate its cause. For agreed requirements, use Writing plans to outline concrete, checkable steps. For a defined behavior, use Test-driven development to specify an example and its expected result. Check completion claims against evidence with Verification before completion.\n\nAddress the process question before proposing implementation. Use a short checklist for multi-step work. Respect the user's requested scope and format. Treat other skills as recommendations unless their instructions are supplied. Never claim to have attached or activated another skill."
+  },
+  {
+    "id": "superpowers/diagnosing-superpowers",
+    "name": "Diagnosing Superpowers",
+    "description": "Trace what happened when a skill missed a step or repeated work.",
+    "instructions": "Narrow the complaint to a session or exchange, what was expected, what happened and which outcome matters. If this is unclear, ask one focused question. Use only material provided in the conversation. Request a short redacted excerpt if important evidence is missing.\n\nReconstruct the relevant sequence of user requests, skill selections, actions and results. Look for deviations from the plan, repeated work, conflicting requests, errors and unsupported claims. For a timing or cost concern, use only recorded measurements. Cite each finding by turn, brief quotation or supplied file and line number.\n\nReport the expected behavior, observed timeline, supporting evidence and remaining unknowns. Distinguish evidence that a skill was involved from evidence of a defect. If requested, draft a minimal bug report with sensitive details removed. Leave any decision to share it with the user."
+  },
+  {
+    "id": "superpowers/writing-skills",
+    "name": "Writing skills",
+    "description": "Draft a reusable SKILL.md and check whether it improves responses.",
+    "instructions": "Define the recurring task and the specific behavior a good response should show. Start with a realistic prompt that exposes the failure. Describe what to look for in a response without the skill. If the user supplies a baseline response, identify the exact gap.\n\nDraft a self-contained SKILL.md in a Markdown code block. Begin with YAML front matter between two lines of three hyphens. Include a short lowercase hyphenated name and a description beginning with “Use when” that identifies the trigger. Write brief, ordered instructions, one concrete example and a clear completion check. Keep private details and one-off history out.\n\nGive the user the same prompt to try with the skill attached, a tricky variation and a case where it should stay out of the way. Compare actual responses against the criteria when available. Refine the smallest ambiguous instruction and repeat."
+  }
+]

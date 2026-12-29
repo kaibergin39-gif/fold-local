@@ -1,8 +1,8 @@
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowClockwiseIcon, BookmarkSimpleIcon, CheckIcon, CopyIcon, ImageIcon, GlobeIcon,
   DownloadSimpleIcon, FileTextIcon, BookOpenIcon, ArrowsOutSimpleIcon, BinocularsIcon,
-  CaretDownIcon, FolderIcon, LockKeyIcon } from '@phosphor-icons/react'
-import type { Chat, ResearchJob, Source, Turn } from './client'
+  CaretDownIcon, FolderIcon, LockKeyIcon, PuzzlePieceIcon } from '@phosphor-icons/react'
+import { usesSavedSkill, type Chat, type ResearchJob, type Source, type Turn } from './client'
 import { incompleteReport, ResearchGuide, ResearchStatus } from './Research'
 import { ActionItems, type ActionItem } from './ActionItems'
 import { Activity, ImageResult, Preview, type Prepare } from './Pictures'
@@ -143,6 +143,8 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
         <div className="user">
           {t.options?.reference && <Preview file={t.options.reference.file}/>}
           {t.file && <span className="file"><FileTextIcon size={17}/><span className="truncate">{t.file.name}</span></span>}
+          {t.skills?.map(s=><span className="file" key={s.id}><PuzzlePieceIcon size={17}/>
+            <span className="truncate">{s.name}</span></span>)}
           {t.page && <span className="file"><FileTextIcon size={17}/>Local copy <span className="truncate">{t.page.title}</span></span>}
           {t.web && <button className="file webInput" onClick={() => reviewWeb(t.web!.value,t.prompt)}
             title={'Review again · ' + t.web.value}><GlobeIcon size={16}/><span className="truncate">{t.web.value}</span></button>}
@@ -172,7 +174,8 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
                 passages={t.projectContext?.matches} showPassage={t.projectContext ? index=>showPassage(t.id,index) : undefined}/></div>
             </Suspense>}
             {t.projectContext && <ProjectSources turn={t}/>}
-            {t.privateHistory && <div className="projectLocked"><LockKeyIcon size={16}/>Project sources hidden</div>}
+            {(t.privateHistory || usesSavedSkill(t)) && <div className="projectLocked"><LockKeyIcon size={16}/>
+              {t.skillRemoved || usesSavedSkill(t) ? 'Excluded from follow-up context' : 'Project sources hidden'}</div>}
             {t.sources && <Sources sources={t.sources} search={!!t.research || t.web?.kind === 'search'}
               review={url => reviewWeb(url, t.web?.kind === 'search' &&
                 t.prompt !== 'Answer my search using the sources.' ? t.prompt : undefined)}/>}
@@ -201,7 +204,7 @@ export function Conversation({chat, active, busy, toggleSaved, retry, target, re
               {t.web?.kind === 'search' && !busy && <button className="retry more"
                 onClick={() => reviewBudget({topic:t.web!.value, searches:2, pages:4})}>
                 <BinocularsIcon/>Research further</button>}
-              {i === chat.turns.length - 1 && expand && !busy && t.mode === 'chat' && t.answer &&
+              {i === chat.turns.length - 1 && expand && !busy && !usesSavedSkill(t) && t.mode === 'chat' && t.answer &&
                 !t.error && (!t.web || t.sources?.[0]?.pageText) && !t.webProposal && !t.proposal &&
                 <button className="retry more" onClick={expand}
                   title={t.sources?.[0]?.pageText ? 'Explain in depth using the local page copy' : 'Get a more detailed local answer'}>

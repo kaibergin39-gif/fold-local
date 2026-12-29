@@ -1,0 +1,87 @@
+.skillLibrary { color:var(--text); overflow-wrap:anywhere; --reserved:290px }
+.skillLibrary button:disabled { opacity:.55 }
+.skillLibrary button { font-size:13.5px }
+.skillLibrary > p { line-height:1.55; margin:0 0 16px }
+.skillLibrary > [role=alert] { color:var(--danger); font-size:13px; margin:10px 0 0 }
+.skillTools,.skillHint,.skillReview,.skillManage,.skillConfirm,.skillFooter,.skillPicks {
+  display:flex; flex-wrap:wrap; align-items:center; gap:9px;
+}
+.skillTools { flex-wrap:nowrap }
+.skillTools .searchbox { flex:1; min-width:0; margin:0; height:40px; gap:8px }
+.skillTools .outline { height:40px }
+.skillTools .outline svg { color:var(--accent); width:17px }
+.skillHint,.skillReview > span {
+  color:var(--muted); font-size:12.5px; line-height:1.45; justify-content:space-between;
+}
+.skillHint { min-height:32px; margin:3px 0 8px; row-gap:1px }
+.skillReview > button,.skillHint button,.skillManage button:not(.dangerLink,.outline) {
+  padding:7px; color:var(--accent); font-size:13px; gap:5px;
+}
+.skillHint button { margin-inline:-7px }
+.skillList,.skillReview pre { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.skillLibrary:has(.skillPicks) { --reserved:338px }
+.skillList {
+  height:clamp(170px,91dvh - var(--reserved),410px); margin-inline:-6px; padding-inline:6px;
+  border-block:1px solid var(--border); scroll-padding-top:42px;
+}
+.skillList h3 {
+  font-size:13px; font-weight:550; color:var(--text); padding:12px 0 8px;
+  background:var(--bg); position:sticky; top:0; z-index:1;
+}
+.skillList h3 span { color:var(--muted); font-weight:400; margin-left:4px; font-variant-numeric:tabular-nums }
+.skillRow { display:flex; align-items:stretch; gap:1px; border-radius:11px; margin:0 -4px 4px }
+.skillRow:hover { background:var(--soft) }
+.skillRow:has(:checked) { background:var(--tint) }
+.skillRow label { display:grid; place-items:center; flex:none; width:39px; cursor:pointer }
+.skillRow input { cursor:pointer; accent-color:var(--blue); width:17px; height:17px; margin:0 }
+.skillRow button {
+  flex:1; min-width:0; padding:10px 10px 10px 2px; gap:16px; justify-content:space-between;
+  white-space:normal; text-align:left; color:var(--muted); overflow-wrap:anywhere;
+}
+.skillRow button:hover:not(:disabled) { background:transparent; color:var(--accent) }
+.skillRow button:focus-visible { outline-offset:-2px }
+.skillRow button span { min-width:0 }
+.skillRow b { font-size:14px; line-height:1.4 }
+.skillRow small { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.skillPicks { gap:6px; margin-top:12px; flex-wrap:nowrap }
+.skillPicks button {
+  background:var(--tint); color:var(--accent); border-radius:8px; padding:6px 9px;
+  min-width:0; font-size:12.5px; gap:5px;
+}
+.skillFooter { margin-top:16px; justify-content:flex-end }
+.skillFooter small { margin:0 auto 0 0; font-variant-numeric:tabular-nums }
+.skillApply { color:white; background:var(--blue); padding:0 15px; height:36px }
+.skillApply:hover:not(:disabled) { background:#204ebe }
+.skillReview { justify-content:space-between; row-gap:6px }
+.skillReview > button { margin-left:-7px }
+.skillReview > h3,.skillReview > small,.skillReview > pre,.skillManage,.skillConfirm {
+  width:100%; min-width:0; margin:0;
+}
+.skillReview > h3 { font-weight:560; font-size:16px; letter-spacing:-.02em; outline:0 }
+.skillReview > pre {
+  margin:8px 0; background:var(--soft); border-radius:12px; padding:15px; white-space:pre-wrap;
+  overflow-wrap:anywhere; font:13px/1.6 ui-monospace,Menlo,monospace; color:var(--text);
+  max-height:clamp(150px,91dvh - 360px,390px);
+}
+.skillManage { justify-content:space-between; row-gap:4px }
+.skillManage > small { flex:1 1 190px; margin:0 }
+.skillManage .dangerLink { margin:0 0 0 auto }
+.skillConfirm { justify-content:flex-end }
+.skillConfirm > div { flex:1 1 220px }
+@media (max-width:560px) {
+  .skillLibrary { --reserved:360px }
+  .skillLibrary:has(.skillPicks) { --reserved:402px }
+  .skillLibrary > p { margin-bottom:12px; font-size:13px }
+  .skillTools .searchbox { padding-inline:10px }
+  .skillTools .searchbox input { font-size:16px }
+  .skillTools .outline,.skillFooter button { padding-inline:10px; gap:5px }
+  .skillRow button { gap:6px }
+  .skillReview > pre { max-height:clamp(140px,91dvh - 445px,335px); padding:12px }
+  .skillFooter { margin-top:12px }
+  .skillFooter small { font-size:12px }
+}
+@media (max-width:380px) {
+  .skillFooter small { flex:1 0 100% }
+  .skillTools .outline { padding:0; width:40px; font-size:0; gap:0 }
+  .skillLibrary:has(.skillPicks) { --reserved:422px }
+}

@@ -62,7 +62,7 @@ interface Props {
   confirm: () => void
 }
 
-function Modal({heading, close, children,wide}: {heading: string; close: () => void; children: ReactNode;wide:boolean}) {
+export function Modal({heading, close, children,wide}: {heading: string; close: () => void; children: ReactNode;wide:boolean}) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const modal = ref.current!
@@ -113,7 +113,7 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
   return <Modal heading={panelTitles[panel]} close={dismiss} wide={project || ['voice','workflows','connectors'].includes(panel)}>
     {panel==='context' && pending && <>
       <p>This request would use about <b>{pending.estimated.toLocaleString()} tokens</b>. Fold allows about {pending.available.toLocaleString()} for the conversation and keeps {pending.reserve.toLocaleString()} for your reply. There’s also a 64,000 character limit and room for 50 earlier exchanges.</p>
-      {pending.tooLarge ? <p>Shorten the latest message or split the attachment. Your original stays in this tab.</p> : <>
+      {pending.tooLarge ? <p>Shorten the latest message, split the attachment or remove a skill. Your original stays in this tab.</p> : <>
         <p>Your latest message and attachment stay intact. {pending.omitted>0 && <>Fold will leave out {pending.omitted} older {pending.omitted===1?'exchange':'exchanges'}. </>}
         {pending.excerpts.length>0 && 'Older files will use these excerpts. Counts and summaries may be incomplete. '}The originals stay in this tab.</p>
         {pending.excerpts.map((file,i)=><details key={i} className="excerptPreview"><summary>{file.name}</summary>{file.text}</details>)}
@@ -184,6 +184,7 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
       <div className="detail"><ShieldCheckIcon size={25}/><span><b>Local processing</b>
         <small>Neutrino-2 and FLUX.3 run on this Mac. Fold has no cloud fallback.</small></span></div>
       <p><b>Chats and saved replies</b> stay in this tab’s memory. Refresh or close the tab to clear them. The model may keep recent context in memory until you stop Fold.</p>
+      <p><b>Skills</b> guide one local reply. Imported instructions stay in this tab unless you save them to the encrypted vault. Only attach skills you trust. They can influence how Fold uses your chat and documents.</p>
       <p><b>Projects</b> stores selected text and search vectors in encrypted files. Choose a project in chat to use its files and optional personal memory. Web and Research skip project context. Lock removes source cards and stops scheduled work. Existing replies remain in this tab until cleared.</p>
       <p><b>Voice</b> uses local Whisper. Recording starts only when you choose it. Get permission from everyone first. <b>Connectors</b> run reviewed tools locally with the data you select.</p>
       <p><b>Web</b> is off by default. For one message, send a search to Mwmbl or a link to a public HTTPS site. The service sees your IP address. Keep sensitive data and private links out of the web field. The rest of the chat and your files stay on this Mac.</p>
@@ -209,7 +210,7 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
     </>}
     {(panel === 'clear' || panel === 'remove') && <>
       <p>{panel === 'clear'
-        ? 'This clears chats, drafts, attachments, bookmarks and connector permissions in this tab. It locks your open vault. Saved projects remain on disk.'
+        ? 'This clears chats, drafts, attachments, tab skills, bookmarks and connector permissions in this tab. It locks your open vault. Saved projects and encrypted skills remain on disk.'
         : 'This removes the chat, its attached text and any saved replies from this tab.'} This cannot be undone.</p>
       <div className="confirm">
         <button className="outline" onClick={dismiss}>Cancel</button>

@@ -1,15 +1,21 @@
 .contextPicker { display:flex; align-items:center; min-width:0 }
 .chatTools { container-type:inline-size }
-@container (max-width:635px){
+@container (min-width:681px){
+  .chatTools.toolRow .tool { padding-inline:7px; gap:6px }
+}
+@container (max-width:680px){
   .chatTools.toolRow .tool { font-size:12px; padding-inline:4px; gap:4px }
   .chatTools.toolRow .tool svg { width:16px }
 }
-@container (max-width:520px){
+@container (max-width:565px){
   .chatTools.toolRow .tool { font-size:0; width:36px; padding:0; gap:0 }
   .composer .chatTools.toolRow .tool svg { display:block; width:19px }
 }
-@container (max-width:299px){
+@container (max-width:354px){
   .chatTools.toolRow .tool { width:30px }
+}
+@container (max-width:309px){
+  .chatTools.toolRow .tool,.chatTools.toolRow .micTool { width:26px }
 }
 .contextPicker .tool:first-of-type { margin:0 }
 .contextPicker.connected { order:-1; flex:0 0 100%; padding:0 3px 4px }

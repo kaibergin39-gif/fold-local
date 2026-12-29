@@ -2,7 +2,7 @@
 
 Fold is a private AI assistant for Apple silicon Macs. It runs in your browser and uses local models to draft emails, answer questions about your files, transcribe meetings and create images. After setup, all of these work offline.
 
-[Install Fold](#install) · [Models](#models-and-framework) · [Try it](#try-it) · [Privacy](#privacy)
+[Install Fold](#install) · [Models](#models-and-framework) · [Try it](#try-it) · [Skills](#skills) · [Privacy](#privacy)
 
 <img src="docs/previews/project-chat.png" alt="Fold answering a question with citations from a project file and a saved memory" width="720">
 
@@ -12,6 +12,7 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 | --- | --- |
 | Chat and writing | Draft, rewrite, translate or summarize. Choose **Brief**, **Balanced** or **Detailed**, or turn on **Think** for more reasoning time. |
 | Documents and tools | Attach TXT, Markdown, CSV, DOCX or text-based PDF files. Search passages, count words and run calculations. |
+| [Skills](docs/skills.md) | Guide a reply with one of 15 [Superpowers](docs/superpowers/README.md) workflows adapted for local chat, or import your own instructions. |
 | [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export CSV, save selected tasks in an encrypted project, set reminders and draft follow-ups. |
 | [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open citations to check the original text. |
 | [Web and research](docs/previews/research-report.png) | Search or read a public page. Choose a [short report](docs/research-example.md) or [Deep Research](docs/quality.md#deep-research), approve a browsing budget, inspect citations and export Markdown. |
@@ -56,6 +57,14 @@ Double-click **Stop Fold.command** to shut down Fold. Next time, double-click **
 1. Choose **Try a meeting** and press **Return**. For your own notes, choose **Action items** and paste or attach them.
 2. Check the source quotes and choose **Review & save tasks**. Reopen them under **Projects → Actions** and choose **Draft follow-up**.
 3. To reuse files and preferences across chats, choose **Project**, create an encrypted vault and add a file or memory. Select **Use project in chat**. You can switch **Personal memory** off independently.
+
+## Skills
+
+Open **Skills** beside **Attach** or in the sidebar. Select up to three skills and choose **Attach skills**. They apply to one local reply. Try **Brainstorming** with “Help me design a team dashboard” to start with a clarifying question.
+
+To try your own instructions, choose **Import skill** for a Markdown or text file, or drop `SKILL.md` onto the message box. Review the instructions, then choose **Select skill → Attach skills**. The [weekly update example](docs/weekly-update.skill.md) turns rough notes into **Done**, **Blocked** and **Next**.
+
+Imported skills stay in the tab unless you unlock **Projects** and choose **Save encrypted**. Skills can’t run scripts or grant permissions.
 
 ## Privacy
 

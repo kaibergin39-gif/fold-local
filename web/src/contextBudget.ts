@@ -1,10 +1,12 @@
-import {sameScope, type Turn} from './client'
+import {reusable, type Turn} from './client'
 
 // The embedded server doesn't expose a tokenizer. Count ASCII prose at ~3 characters
 // per token, allow extra room for other scripts, and enforce the API's separate limits.
 const bytes = new TextEncoder()
 function tokens(s:string) {
-  return Math.ceil(s.length / 3 + (bytes.encode(s).length - s.length) * .75)
+  // Match Python's character count for supplementary Unicode (e.g. emoji).
+  const length = s.length - (s.match(/[\u{10000}-\u{10ffff}]/gu)?.length || 0)
+  return Math.ceil(length / 3 + (bytes.encode(s).length - length) * .75)
 }
 function cost(turn:Turn) {
   const attachment = turn.file ? JSON.stringify(turn.file) : ''
@@ -31,8 +33,11 @@ export function budget(turns:Turn[], think:boolean) {
   const reserve=think || last.detail==='detailed' ? 4096 : 3072
   // Leave space for instructions, tools and the references added on the server.
   const available=32768-reserve-4096-(last.web || last.page ? 8192 : last.project ? 4096 : 0)
-  const prior=turns.slice(0,-1).filter(t=>sameScope(t,last.project) && !t.error && t.answer.trim())
+  const prior=turns.slice(0,-1).filter(t=>reusable(t,last.project) && !t.error && t.answer.trim())
   const latest=cost(last)
+  if (last.skills?.length) {
+    latest.tokens+=32+tokens(JSON.stringify(last.skills.map(({name,instructions})=>({name,instructions}))))
+  }
   const history=prior.map(cost)
   const estimated=latest.tokens+history.reduce((s,c)=>s+c.tokens,0)
   if (prior.length<=50 && estimated<=available && latest.size+history.reduce((s,c)=>s+c.size,0)<=64000 &&

@@ -1,4 +1,5 @@
 import { expireSession, projectHeaders, type ChatScope } from './projectApi'
+import type { Skill } from './skillApi'
 import { actionSummary, type ActionItem } from './ActionItems'
 
 export type Attachment = { name: string; text: string }
@@ -26,6 +27,8 @@ export type ProjectContext = {
 }
 export type Turn = {
   project?: ChatScope
+  skills?: Skill[]
+  skillRemoved?: boolean
   projectContext?: ProjectContext
   privateHistory?: boolean
   id: string
@@ -51,6 +54,7 @@ export type Turn = {
 }
 export type Chat = {
   project?: ChatScope
+  skills?: Skill[]
   id: string; turns: Turn[]; draft: string; file?: Attachment; mode: Mode; imageDraft: string; options: ImageOptions
   draftLabel?:string
   webDraft?: string
@@ -65,6 +69,7 @@ export function newChat(): Chat {
 export function title(chat: Chat) {
   const first = chat.turns[0]
   if (!first && chat.draftLabel) return chat.draftLabel
+  if (!first && chat.skills?.length) return 'Draft · '+chat.skills[0].name
   return (first?.web?.value || first?.prompt)?.split('\n')[0].slice(0, 80) || 'New chat'
 }
 
@@ -108,6 +113,15 @@ export function sameScope(t: Turn, scope?: ChatScope) {
   return !t.privateHistory && t.project?.id === scope?.id && t.project?.memory === scope?.memory
 }
 
+export function usesSavedSkill(t:Turn) {
+  return t.skills?.some(s=>s.id.startsWith('vault/'))
+}
+
+// Saved guidance may appear in the generated text. Restrict it to that one reply.
+export function reusable(t:Turn, scope?:ChatScope) {
+  return sameScope(t,scope) && !usesSavedSkill(t)
+}
+
 // Use this same subset for the snapshot body, its suggested title and the save button.
 export function snapshotTurns(chat: Chat) {
   // Deep Research publishes readable sections before the report is finished.
@@ -116,7 +130,8 @@ export function snapshotTurns(chat: Chat) {
 }
 
 async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
-  const {mode, options, prompt, web, research, detail, page, project} = turns.at(-1)!
+  const latest = turns.at(-1)!
+  const {mode, options, prompt, web, research, detail, page, project} = latest
   const headers = { 'content-type': 'application/json' }
   if (mode === 'research') {
     if (!research) throw new Error('Review the browsing budget to begin.')
@@ -138,7 +153,7 @@ async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
   if (project && (page || web)) throw new Error('Use a project in local chat only.')
   // An image turn contributes only its description. Neutrino is text-only.
   const messages = turns.flatMap((t, i) => {
-    if (!sameScope(t, project)) return []
+    if (!sameScope(t,project) || (i !== turns.length-1 && usesSavedSkill(t))) return []
     const text = t.web && i !== turns.length - 1 ? t.web.value + '\n' + t.prompt : t.prompt
     const user = {role: 'user', text, file: t.file}
     if (i === turns.length - 1) return [user]
@@ -147,8 +162,10 @@ async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
   })
   const page_context = page?.pageText && !web ? {title:page.title, text:page.pageText} : undefined
   const scope = mode==='chat' && project ? {id:project.id, memory:project.memory} : undefined
-  return post('/api/chat', { headers: {...headers,...(scope ? projectHeaders() : {})}, signal,
-    body: JSON.stringify({messages, think, mode, web, detail, page_context, project:scope}) })
+  const skills = latest.skills?.length && mode==='chat' && !page && !web
+    ? latest.skills.map(s=>s.id.startsWith('tab/') ? s : {id:s.id}) : undefined
+  return post('/api/chat', { headers: {...headers,...(scope || usesSavedSkill(latest) ? projectHeaders() : {})}, signal,
+    body: JSON.stringify({messages, think, mode, web, detail, page_context, project:scope, skills}) })
 }
 
 type Packet = {
@@ -184,7 +201,8 @@ export function applyPacket(turn: Turn, part: Packet): Turn {
 }
 
 export async function* reply(turns: Turn[], think: boolean, signal: AbortSignal) {
-  const session = turns.at(-1)?.mode==='chat' && turns.at(-1)?.project ? projectHeaders() : undefined
+  const latest = turns.at(-1)!
+  const session = latest.mode==='chat' && (latest.project || usesSavedSkill(latest)) ? projectHeaders() : undefined
   const response = await request(turns, think, signal)
   if (!response.body) throw new Error('No response from the model.')
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()

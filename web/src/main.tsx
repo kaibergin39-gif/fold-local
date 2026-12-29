@@ -3,14 +3,16 @@ import { createRoot } from 'react-dom/client'
 import { ArrowUpIcon, CopyIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ChatCircleIcon, FileTextIcon,
   GearSixIcon, IconContext, MagnifyingGlassIcon, PaperclipIcon, PlusIcon, ShieldCheckIcon, ImageIcon, ListChecksIcon,
   SidebarSimpleIcon, SquareIcon, SquaresFourIcon, TrashIcon, XIcon, GlobeIcon, BinocularsIcon,
-  FoldersIcon, FolderPlusIcon, MicrophoneIcon, PlugsConnectedIcon, FlowArrowIcon, CalendarDotsIcon } from '@phosphor-icons/react'
+  FoldersIcon, FolderPlusIcon, MicrophoneIcon, PlugsConnectedIcon, FlowArrowIcon, CalendarDotsIcon, PuzzlePieceIcon } from '@phosphor-icons/react'
 import { type Chat, type Depth, type Source, type Turn, type State, type ImageOptions, type ResearchJob, defaults, applyPacket, newChat, readDocument, reply, sameScope, snapshotTurns, status, title } from './client'
 import { ImageControls, Preview, samples } from './Pictures'
 import { budget, type BudgetReview } from './contextBudget'
 import type { Review } from './Commitments'
 import { actionSummary, type ActionItem } from './ActionItems'
 import { WebField, webRequest, webProblem } from './Web'
-import { labels, type Panel, Panels } from './panels'
+import { labels, Modal, type Panel, Panels } from './panels'
+import { Skills } from './Skills'
+import type { Skill } from './skillApi'
 import { Conversation } from './Conversation'
 import { actionPrompt, prompts } from './prompts'
 import { clearConnectors } from './Connectors'
@@ -19,15 +21,24 @@ import { lockVault, type ChatScope } from './projectApi'
 import '@fontsource-variable/geist'
 import './style.css'
 
-type Run = { chat: string; turn: string; controller: AbortController; project?:string }
+type Run = { chat: string; turn: string; controller: AbortController; project?:string; skills?:string[] }
 const mobile = window.matchMedia('(max-width: 760px)')
+const savedSkill = (id:string) => id.startsWith('vault/')
+
+// Keep the visible exchange, but drop the instructions and prevent an implicit replay.
+function dropSkills(chat:Chat, matches:(id:string)=>boolean) {
+  return {...chat, skills:chat.skills?.filter(s=>!matches(s.id)), turns:chat.turns.map(t=>
+    t.skills?.some(s=>matches(s.id)) ? {...t,skills:undefined,skillRemoved:true,privateHistory:true} : t)}
+}
 
 function App() {
   const [chats, setChats] = useState<Chat[]>(() => [newChat()])
   const [id, setId] = useState(chats[0].id)
   const [target, setTarget] = useState<string>()
   const [open, setOpen] = useState(!mobile.matches)
-  const [panel, setPanel] = useState<Panel>()
+  const [panel, setPanel] = useState<Panel|'skills'>()
+  const [custom,setCustom] = useState<Skill[]>([])
+  const [skillFile,setSkillFile] = useState<File>()
   const [researchDraft, setResearchDraft] = useState<ResearchJob>()
   const [selection,setSelection] = useState('')
   const [pending,setPending] = useState<BudgetReview>()
@@ -47,10 +58,11 @@ function App() {
   const picker = useRef<HTMLInputElement>(null)
   const chat = chats.find(c => c.id === id)!
   const home = chat.turns.length === 0
-  const recent = chats.filter(c => c.turns.length || (c.draftLabel && (c.draft || c.file)))
+  const recent = chats.filter(c => c.turns.length || c.skills?.length || (c.draftLabel && (c.draft || c.file)))
   const active = run?.chat === id ? run.turn : undefined
   const imageMode = chat.mode === 'image'
   const web = chat.mode === 'chat' && chat.webDraft !== undefined ? webRequest(chat.webDraft) : undefined
+  const localChat = chat.mode==='chat' && !web && !chat.page
   // Action extraction uses only the submitted notes, but its output still belongs
   // to the selected project and memory scope for history, locking and saving.
   const scope = chat.mode === 'actions' || (chat.mode === 'chat' && !web && !chat.page) ? chat.project : undefined
@@ -69,6 +81,11 @@ function App() {
     function invalidate(e:Event) {
       // Keep visible replies separate from reusable history after a lock or source change.
       const change = (e as CustomEvent<{id:string;op:string;name?:string}>).detail
+      if (!change) {
+        setSkillFile(undefined)
+        setPanel(p=>p==='skills' ? undefined : p)
+        if (run?.skills?.some(savedSkill)) run.controller.abort('The vault was locked. Reattach the skill to try again.')
+      }
       if (!change || change.op !== 'rename') {
         setPending(undefined)
         setReview(undefined)
@@ -80,6 +97,7 @@ function App() {
         run?.controller.abort(change ? 'The project changed. Ask again.' : 'Unlock Projects and select a project to continue.')
       }
       setChats(prev => prev.map(c => {
+        if (!change) c = dropSkills(c,savedSkill)
         let project = c.project
         if (project && affected(project.id)) {
           if (!change || change.op === 'delete') project = undefined
@@ -156,7 +174,7 @@ function App() {
   }
 
   function startNew(image = false) {
-    const empty = chats.find(c => !c.turns.length && !c.draft && !c.imageDraft && !c.file && !c.project)
+    const empty = chats.find(c => !c.turns.length && !c.draft && !c.imageDraft && !c.file && !c.project && !c.skills?.length)
     const next = empty ? {...empty} : newChat()
     next.project = undefined
     next.mode = image ? 'image' : 'chat'
@@ -168,6 +186,30 @@ function App() {
 
   function edit(update: Partial<Chat>) {
     setChats(prev => prev.map(c => c.id === id ? {...c, ...update} : c))
+  }
+
+  function showSkills(file?:File) {
+    setSkillFile(file)
+    setPanel('skills')
+  }
+
+  function closeSkills() {
+    setSkillFile(undefined)
+    setPanel(undefined)
+  }
+
+  function applySkills(skills:Skill[]) {
+    edit({skills, ...(skills.length ? {mode:'chat',webDraft:undefined,page:undefined} : {})})
+    setWarning('')
+    closeSkills()
+    if (mobile.matches) setOpen(false)
+    requestAnimationFrame(()=>input.current?.focus())
+  }
+
+  function forgetSkill(key:string) {
+    if (run?.skills?.includes(key)) run.controller.abort('A skill was removed. Please ask again.')
+    setChats(prev=>prev.map(c=>dropSkills(c,id=>key===id)))
+    setPending(undefined)
   }
 
   function chooseChat(project?:ChatScope) {
@@ -273,6 +315,10 @@ function App() {
 
   async function attach(file?: File) {
     if (!file || reading) return
+    if (!imageMode && /(^|\.)skill\.md$/i.test(file.name)) {
+      showSkills(file)
+      return
+    }
     if (imageMode) {
       if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
         setWarning('Choose a PNG, JPEG or WebP up to 5 MiB.')
@@ -323,6 +369,7 @@ function App() {
       : expand ? {id:crypto.randomUUID(), mode:'chat', prompt, answer:'', detail:'detailed', page:savedPage, project:scope}
       : retry ? {...chat.turns.at(-1)!, detail, answer: '', actions: undefined, error: undefined, activity: undefined, projectContext:undefined, proposal: undefined, webProposal: undefined}
       : {id: crypto.randomUUID(), mode:chat.mode, prompt, answer: '', web, project:scope,
+          skills: localChat && chat.skills?.length ? chat.skills : undefined,
           detail, page: chat.mode === 'chat' && !web ? chat.page : undefined,
           file: imageMode ? undefined : chat.file, options: imageMode ? chat.options : undefined}
     const turns = [...(retry ? chat.turns.slice(0, -1) : chat.turns), turn]
@@ -347,6 +394,7 @@ function App() {
       next.imageDraft = ''
       next.options = {...chat.options, reference:undefined, seed:''}
     } else if (!retry && !expand) {
+      if (turn.skills) next.skills = undefined
       next.mode = 'chat'
       next.webDraft = undefined
       next.page = undefined
@@ -357,7 +405,7 @@ function App() {
     setTarget(undefined)
     setWarning('')
     const controller = new AbortController()
-    setRun({chat: id, turn: turn.id, controller, project:turn.project?.id})
+    setRun({chat: id, turn: turn.id, controller, project:turn.project?.id, skills:turn.skills?.map(s=>s.id)})
     try {
       for await (const part of reply(inputTurns, think, controller.signal)) {
         if (!controller.signal.aborted) editTurn(turn.id, t => applyPacket(t, part))
@@ -380,6 +428,8 @@ function App() {
     const all = panel === 'clear'
     if (all) {
       clearConnectors()
+      setCustom([])
+      setSkillFile(undefined)
       void lockVault().catch(e=>setWarning(e.message))
     }
     if (all || run?.chat === removing) run?.controller.abort()
@@ -421,6 +471,7 @@ function App() {
           <div className="navRule"/>
           <button onClick={() => setPanel('search')}><MagnifyingGlassIcon/>Search chats<kbd>⌘ K</kbd></button>
           <button onClick={() => setPanel('prompts')}><SquaresFourIcon/>Prompt library</button>
+          <button onClick={() => showSkills()}><PuzzlePieceIcon/>Skills</button>
           <button onClick={() => setPanel('saved')}><BookmarkSimpleIcon/>Saved replies</button>
         </nav>
         <h3>Recent chats</h3>
@@ -501,6 +552,13 @@ function App() {
               <Preview file={reference.file}/><span className="truncate">{reference.name}</span>
               <button aria-label="Remove reference" onClick={() => edit({options:{...chat.options,reference:undefined}})}><XIcon size={15}/></button>
             </div>}
+            {localChat && !!chat.skills?.length && <div className="attachedSkills" aria-label="Skills for this reply">
+              {chat.skills.map(s=><span className="file" key={s.id}>
+                <PuzzlePieceIcon size={16}/><span className="truncate">{s.name}</span>
+                <button aria-label={'Remove skill '+s.name} onClick={()=>edit({skills:chat.skills?.filter(x=>x.id!==s.id)})}>
+                  <XIcon size={14}/></button>
+              </span>)}
+            </div>}
             {!imageMode && (chat.file || reading === id) && <div className="file"><FileTextIcon size={17}/>
               <span className="truncate">{reading === id ? 'Reading locally…' : chat.file?.name}</span>
               {chat.file && <button aria-label="Remove attachment" onClick={() => edit({file:undefined})}><XIcon size={14}/></button>}
@@ -525,6 +583,8 @@ function App() {
               {imageMode ? <ImageControls options={chat.options} change={options => edit({options})} pick={() => picker.current?.click()}/> : <>
               <button className="tool" title="Attach TXT, Markdown, CSV, DOCX or PDF · Up to 5 MiB and 24,000 characters"
                 disabled={!!reading} onClick={() => picker.current?.click()}><PaperclipIcon/>Attach</button>
+              {localChat && <button className="tool" title="Choose skills for one reply" aria-label="Choose skills"
+                aria-pressed={!!chat.skills?.length} onClick={()=>showSkills()}><PuzzlePieceIcon/>Skills</button>}
               <button className="tool" title="Spend more time on complex requests" aria-pressed={think}
                 onClick={() => setThink(!think)}><BrainIcon/>Think</button>
               {chat.mode === 'chat' && !web && !chat.page && <ChatContextPicker key={id} value={scope}
@@ -562,7 +622,12 @@ function App() {
         </div>
       </div>
     </main>
-    {panel && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
+    {panel==='skills' && <Modal heading="Skills" close={closeSkills} wide>
+      <Skills selected={chat.skills || []} custom={custom} file={skillFile} apply={applySkills}
+        setCustom={setCustom} forget={forgetSkill} close={closeSkills}
+        projects={()=>{setSkillFile(undefined);setPanel('projects')}}/>
+    </Modal>}
+    {panel && panel!=='skills' && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
       pending={pending} confirmContext={choice=>pending && void send(pending.retry,undefined,pending.expand,choice)}
       selection={selection} review={review} reviewItems={reviewItems} draftTasks={draftTasks}
       openDraft={(text,actions)=>openDraft(text,chat.project,actions?'Draft · Transcript':'Draft · Workflow',actions?'actions':'chat')}

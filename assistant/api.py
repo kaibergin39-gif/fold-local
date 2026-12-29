@@ -21,7 +21,7 @@ from .research import research
 from .research_sources import ResearchRequest
 from .retrieval import ProjectView, clarify_ids, follow_up, missing_evidence
 from .runtime import HOST, MODEL, LocalModel
-from . import projects, workflows, connectors, voice
+from . import projects, workflows, connectors, voice, skills
 from .schedules import run_clock
 from .vault import Vault
 
@@ -242,17 +242,32 @@ async def chat(request: Request):
             raise HTTPException(422, "Use a public HTTPS link or a search up to 300 characters.") from None
         if any("Estimated context limit" in e["msg"] for e in exc.errors(include_input=False)):
             raise HTTPException(422, "This text may exceed the model’s context. Shorten it or split the attachment.") from None
+        if any(e["loc"][:1] == ("skills",) or "Skills are available" in e["msg"]
+               for e in exc.errors(include_input=False)):
+            raise HTTPException(422, "Choose up to three valid skills for local chat only.") from None
         # Keep Pydantic from reflecting document text in validation errors.
         raise HTTPException(422, "Check your message or start a shorter chat. The limit is 64,000 characters.") from None
-    view = None
-    if data.project:
-        view = ProjectView(app.state.vault, data.project.id, request.headers.get("x-fold-session", ""))
+    token = request.headers.get("x-fold-session", "")
+    view = ProjectView(app.state.vault, data.project.id, token) if data.project else None
+    selected = skills.resolve(data.skills, app.state.vault, token) if data.skills else []
+    saved = [s for s in selected if s.id.startswith("vault/")]
+    try:
+        prefix = data.skill_prompt(selected) if selected else ""
+    except ValueError:
+        raise HTTPException(422, "These skills and messages exceed the model’s context. Remove a skill or shorten the chat.") from None
+
+    def check_saved():
+        if saved:
+            current = app.state.vault.check(token, touch=False).skills
+            if any(s not in current for s in saved):
+                raise HTTPException(409, "A selected skill was removed. Select skills again.")
+
     if app.state.model.state != "ready":
         raise HTTPException(503, "Neutrino-2 is unavailable. Check the model status and retry.")
 
     async def generate():
         try:
-            if not (view or data.web or data.page_context or data.mode != "chat"):
+            if not (view or selected or data.web or data.page_context or data.mode != "chat"):
                 latest = data.messages[-1]
                 direct = direct_answer(latest.text, latest.file.text if latest.file else None)
                 if direct:
@@ -292,8 +307,12 @@ async def chat(request: Request):
                     yield packet(progress={"label": "Writing a reply", "detail": method})
                     view.check()
                     options["context"] = context
+                if prefix:
+                    check_saved()
+                    options["skill_prompt"] = prefix
                 async with aclosing(complete(app.state.agent, data, **options)) as events:
                     async for part in events:
+                        check_saved()
                         if view:
                             view.check()
                         yield part
@@ -312,6 +331,6 @@ async def chat(request: Request):
     return DeviceStream(generate(), media_type="application/x-ndjson")
 
 
-for group in (projects, workflows, connectors, voice):
+for group in (projects, workflows, connectors, voice, skills):
     app.include_router(group.router)
 app.mount("/", StaticFiles(directory=DIST, html=True, check_dir=False), name="browser")

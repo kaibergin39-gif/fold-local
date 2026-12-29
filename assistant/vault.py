@@ -1,18 +1,19 @@
 """One local, passphrase-protected archive. No plain-text database or recovery secret."""
 import asyncio
 import os
+import re
 import secrets
 import tempfile
 import time
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 MAGIC = b"FOLD\x01"
 MAX_BYTES = 32 * 1024 * 1024
@@ -99,8 +100,34 @@ class Project(Record):
     schedules: list[Schedule] = []
 
 
+SkillId = Annotated[str, Field(pattern=r"^(?:superpowers/[a-z][a-z0-9-]{0,95}|(?:tab|vault)/[0-9a-f]{32})$")]
+MAX_SKILL_BYTES = 24 * 1024
+
+
+class Skill(Record):
+    id: SkillId
+    name: str = Field(min_length=1, max_length=128)
+    description: str = Field(max_length=1024)
+    instructions: str
+
+    @field_validator("name", "description", "instructions")
+    @classmethod
+    def plain_text(cls, value, info):
+        if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", value):
+            raise ValueError("Unsupported control character")
+        if info.field_name != "description" and not value.strip():
+            raise ValueError("Blank skill field")
+        if info.field_name == "instructions":
+            if len(value.encode()) > MAX_SKILL_BYTES:
+                raise ValueError("Skill exceeds 24 KiB")
+            return value.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
+        return " ".join(value.split())
+
+
 class Archive(Record):
     projects: list[Project] = []
+    # Keep the original archive format until a skill is explicitly saved.
+    skills: list[Skill] = Field(default_factory=list, exclude_if=lambda items: not items)
 
 
 def find(items, key):

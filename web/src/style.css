@@ -159,6 +159,9 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .94 }
   color: var(--text); border: 1px solid var(--border);
 }
 .composer .file { margin: 0 0 10px 4px; max-width: calc(100% - 8px) }
+.attachedSkills { display:flex; flex-wrap:wrap; gap:0 4px }
+.attachedSkills .file { padding:5px 8px; background:var(--tint); color:var(--accent) }
+.attachedSkills .file button,.attachedSkills .file svg { flex:none }
 .file button { padding: 3px }
 
 .conversation { overflow-anchor: none; overflow-y: auto; flex: 1; scrollbar-gutter: stable both-edges; padding: 0 28px }

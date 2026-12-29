@@ -219,6 +219,7 @@ dependencies = [
     { name = "pillow" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
     { name = "pypdf" },
+    { name = "pyyaml" },
     { name = "tokenizers" },
     { name = "uvicorn" },
 ]
@@ -241,6 +242,7 @@ requires-dist = [
     { name = "pillow", specifier = ">=10" },
     { name = "pydantic-ai-slim", extras = ["openai"] },
     { name = "pypdf", specifier = ">=7.4.2" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "tokenizers", specifier = ">=0.21" },
     { name = "uvicorn" },
 ]
