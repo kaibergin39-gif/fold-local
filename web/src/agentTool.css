@@ -1,0 +1,24 @@
+.agentTool, .agentTool fieldset {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.agentTool fieldset { border: 0; padding: 0; margin: 0 }
+.agentTool label { display: grid; min-width: 0; gap: 6px; color: var(--ink); font-size: 13px; font-weight: 540 }
+.agentTool input:not([type=checkbox]), .agentTool select, .agentTool textarea {
+  display: block; min-width: 0; width: 100%; color: var(--ink); background: var(--bg);
+  padding: 8px; border: 1px solid var(--outline); border-radius: 8px; font: inherit; font-size: 13px; font-weight: 420;
+}
+.agentTool input[type=file] { padding: 5px; color: var(--muted); font-size: 12px }
+.agentTool input::file-selector-button {
+  cursor: pointer; margin-right: 7px; color: var(--ink); background: var(--soft);
+  font: inherit; border-radius: 5px; padding: 6px 8px; border: 0;
+}
+.agentTool :is(input,textarea,select):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.agentTool .connectorFile select, .agentTool div > label + select, .agentTool textarea { margin-top: 6px }
+.agentTool textarea { white-space: pre; tab-size: 6; resize: vertical; font-family: ui-monospace, monospace }
+.agentTool .connectorRemember { display: flex; padding-top: 9px }
+.agentTool .connectorRemember input { flex: none; width: 16px; height: 16px; margin: 0 }
+.agentTool small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; font-weight: 400 }
+.agentTool [role=alert] { color: var(--danger) }

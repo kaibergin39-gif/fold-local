@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from pydantic_ai.exceptions import ModelHTTPError
 
 from .agent import Chat, build_agent, complete, packet
+from .agent_decision import DecisionRequest, decision_response
 from .direct import direct_answer
 from .office import PROGRESS
 from .documents import MAX_FILE_BYTES, extract_text
@@ -22,7 +23,7 @@ from .research_sources import ResearchRequest
 from .retrieval import ProjectView, clarify_ids, follow_up, missing_evidence
 from .runtime import HOST, MODEL, LocalModel
 from . import projects, workflows, connectors, voice, skills, scan, sheet_api
-from . import mac_imports, library_checks, github_brief
+from . import mac_imports, library_checks, github_brief, agent_templates
 from .schedules import run_clock
 from .vault import Vault
 
@@ -234,6 +235,17 @@ async def start_research(request: Request):
     return DeviceStream(generate(), media_type="application/x-ndjson")
 
 
+@app.post("/api/agent/decide")
+async def agent_decide(request: Request):
+    try:
+        job = DecisionRequest.model_validate_json(await read_body(request, 128 * 1024))
+    except ValidationError:
+        raise HTTPException(422, "Use a question up to 1,000 characters and input up to 20,000 characters.") from None
+    if app.state.stopping or app.state.model.state != "ready":
+        raise HTTPException(503, "Wait for the local model to be ready.")
+    return DeviceStream(decision_response(app.state, job), media_type="application/json")
+
+
 @app.post("/api/chat")
 async def chat(request: Request):
     try:
@@ -268,7 +280,7 @@ async def chat(request: Request):
 
     async def generate():
         try:
-            if not (view or selected or data.web or data.page_context or data.mode != "chat"):
+            if not (data.agent_step or view or selected or data.web or data.page_context or data.mode != "chat"):
                 latest = data.messages[-1]
                 direct = direct_answer(latest.text, latest.file.text if latest.file else None)
                 if direct:
@@ -300,6 +312,9 @@ async def chat(request: Request):
                     message = (clarify_ids(query, hits.passages) if hits.passages
                                else missing_evidence(data.messages, data.project.memory))
                     if message:
+                        if data.agent_step:
+                            yield packet(error="Check the project sources or ask a more specific project question.")
+                            return
                         yield packet(text=message)
                         view.check()
                         yield packet(done=True)
@@ -333,6 +348,6 @@ async def chat(request: Request):
 
 
 for group in (projects, workflows, connectors, voice, skills, sheet_api, scan,
-              mac_imports, library_checks, github_brief):
+              mac_imports, library_checks, github_brief, agent_templates):
     app.include_router(group.router)
 app.mount("/", StaticFiles(directory=DIST, html=True, check_dir=False), name="browser")

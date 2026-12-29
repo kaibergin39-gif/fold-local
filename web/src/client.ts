@@ -26,6 +26,7 @@ export type ProjectContext = {
     match:'keyword'|'semantic'|'both'|'preference'|'overview'}[]
 }
 export type Turn = {
+  agentStep?:boolean
   connector?:string
   project?: ChatScope
   skills?: Skill[]
@@ -91,11 +92,11 @@ async function post(path: string, options: RequestInit) {
   return response
 }
 
-export async function readDocument(file: File): Promise<Attachment> {
+export async function readDocument(file: File, signal?:AbortSignal): Promise<Attachment> {
   if (file.size > 5 * 1024 * 1024) throw new Error('Choose a file up to 5 MiB.')
   const response = await post('/api/read', {
     headers: {'x-filename': encodeURIComponent(file.name)},
-    body: file,
+    body: file,signal,
   })
   return response.json()
 }
@@ -173,7 +174,7 @@ async function request(turns: Turn[], think: boolean, signal: AbortSignal) {
   const skills = latest.skills?.length && mode==='chat' && !page && !web
     ? latest.skills.map(s=>s.id.startsWith('tab/') ? s : {id:s.id}) : undefined
   return post('/api/chat', { headers: {...headers,...(scope || usesSavedSkill(latest) ? projectHeaders() : {})}, signal,
-    body: JSON.stringify({messages, think, mode, web, detail, page_context, project:scope, skills}) })
+    body: JSON.stringify({messages, think, mode, web, detail, page_context, project:scope, skills, agent_step:latest.agentStep}) })
 }
 
 type Packet = {

@@ -125,11 +125,28 @@ class Skill(Record):
         return " ".join(value.split())
 
 
+TemplateId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
+class AgentTemplate(Record):
+    id: TemplateId
+    name: str = Field(min_length=1, max_length=80)
+    graph: str
+
+    @field_validator("name")
+    @classmethod
+    def label(cls, value):
+        if not value.strip() or re.search(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", value):
+            raise ValueError("Invalid workflow name")
+        return value.strip()
+
+
 class Archive(Record):
     projects: list[Project] = []
-    # Keep the original archive format until a skill is explicitly saved.
+    # Keep the original archive format until a skill or workflow is explicitly saved.
     skills: list[Skill] = Field(default_factory=list, exclude_if=lambda items: not items)
     skill_defaults: list[VaultSkillId] = Field(default_factory=list, max_length=3, exclude_if=lambda ids: not ids)
+    agent_templates: list[AgentTemplate] = Field(default_factory=list, exclude_if=lambda items: not items)
 
 
 def find(items, key):

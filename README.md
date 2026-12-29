@@ -2,7 +2,7 @@
 
 Fold is a private AI assistant for Apple silicon Macs. It runs in your browser and uses local models to draft emails, answer questions about your files, transcribe meetings and create images. After setup, all of these work offline.
 
-[Install Fold](#install) · [Models](#models-and-framework) · [Try it](#try-it) · [Skills](#skills) · [MCP connectors](#mcp-connectors) · [Microsoft 365](#microsoft-365-and-softeria) · [Privacy](#privacy)
+[Install Fold](#install) · [Models](#models-and-framework) · [Try it](#try-it) · [Agent mode](#agent-mode) · [Skills](#skills) · [MCP connectors](#mcp-connectors) · [Microsoft 365](#microsoft-365-and-softeria) · [Privacy](#privacy)
 
 <img src="docs/previews/project-chat.png" alt="Fold answering a question with citations from a project file and a saved memory" width="720">
 
@@ -16,6 +16,7 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 | [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export CSV, save selected tasks in an encrypted project, set reminders and draft follow-ups. |
 | [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open citations to check the original text. |
 | [Web and research](docs/previews/research-report.png) | Search or read a public page. Choose a [short report](docs/research-example.md) or [Deep Research](docs/quality.md#deep-research), approve a browsing budget, inspect citations and export Markdown. |
+| [Agent mode](docs/agent-mode.md) | Build and save visual workflows. Connect local models, MCP tools, projects and skills with decisions and human review. |
 | [Workflows](docs/workflows.md) | Run specialist agents to draft a meeting follow-up, write a brief or edit a document. Inspect progress, source checks and built-in quality tests. |
 | [MCP connectors](#mcp-connectors) | Run 13 read-only tools in chat. Compare Excel sheets and documents, read scans, plan meetings and export Word or PowerPoint files. |
 | [Schedules](docs/projects.md#schedule-an-offline-task) | Run reminders, project questions or workflows once, daily or weekly while your Mac is awake, Fold is running and the vault is unlocked. |
@@ -57,6 +58,14 @@ Double-click **Stop Fold.command** to shut down Fold. Next time, double-click **
 1. Choose **Try a meeting** and press **Return**. For your own notes, choose **Action items** and paste or attach them.
 2. Check the source quotes and choose **Review & save tasks**. Reopen them under **Projects → Actions** and choose **Draft follow-up**.
 3. To reuse files and preferences across chats, choose **Project**, create an encrypted vault and add a file or memory. Select **Use project in chat**. You can switch **Personal memory** off independently.
+
+## Agent mode
+
+Open **Agent mode** in the sidebar and choose **Run workflow → Approve and run** on the sample meeting notes. Fold checks for unresolved questions, drafts a follow-up or recap, and highlights the path it took.
+
+[![Fold’s node editor showing meeting notes branching into a follow-up email or a recap](docs/previews/agent-mode.png)](docs/previews/agent-mode.png)
+
+Choose **Library** for more examples or a blank canvas. Click an action to insert it after the selected node, or drag between dots to connect nodes. **Save** encrypts the workflow in your vault. Run inputs, project access and approvals stay out of the template. See the [node editor guide](docs/agent-mode.md).
 
 ## Skills
 

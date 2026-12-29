@@ -1,0 +1,198 @@
+dialog.agEditor {
+  --ag-grid:#cfd8e4; --ag-paper:#f6f8fb; --ag-success:#147653; --ag-card:#fff;
+  position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100dvh;
+  border:0;border-radius:0;margin:0;overflow:hidden;padding:0;
+}
+dialog.agEditor[open] {display:grid;grid-template-rows:66px minmax(0,1fr) 34px}
+[data-theme=dark] dialog.agEditor {--ag-grid:#35404e;--ag-paper:#11151b;--ag-success:#69d8ae;--ag-card:#1c2129}
+.agEditor button:disabled {opacity:.46}
+.agEditor h2 {font-size:16px;font-weight:595;letter-spacing:-.025em}
+.agEditor h3 {font-size:13px;font-weight:570;color:var(--ink);margin:0}
+.agEditor p,.agEditor small {margin:0;font-size:13px;line-height:1.55;color:var(--muted)}
+.agEditor small {font-size:12px}
+.agEditor [role=alert] {color:var(--danger)}
+.agBar,.agBack,.agActions,.agStatus,.agHead,.agLine,.agCardRow,.agName,.agFoot,.agSaved,.agRoute {display:flex;align-items:center;gap:10px;min-width:0}
+.agBar {padding:0 20px;gap:17px;border-bottom:1px solid var(--border)}
+.agBar img {width:29px;height:29px}
+.agBack {font-size:16px;font-weight:605;letter-spacing:-.035em;padding:6px;gap:8px;flex-shrink:0}
+.agBack>svg {margin-right:5px;color:var(--muted)}
+.agDivider {width:1px;height:21px;background:var(--border);flex:none}
+.agName {flex:0 1 auto;gap:3px;cursor:text;color:var(--muted)}
+.agName input {min-width:0;width:fit-content;field-sizing:content;max-width:min(28vw,380px);color:var(--ink);font-weight:525;padding:6px;border-radius:6px}
+.agName input:hover:enabled {background:var(--soft)}
+.agActions {margin-left:auto;gap:5px;flex:none}
+.agActions .agDivider {margin-inline:9px}
+.agPlain,.agPrimary,.agSecondary,.agAttach {min-height:36px;border-radius:9px;font-size:13px;font-weight:540;gap:7px;padding:0 12px}
+.agPlain {color:var(--text)}
+.agPrimary {color:white;background:var(--blue);box-shadow:inset 0 1px 0 #ffffff17, 0 2px 3px #14439e18;padding:0 14px}
+.agPrimary:hover:not(:disabled) {background:#164ac5}
+.agActions .agPrimary {margin-left:7px}
+.agActions .agPrimary span {margin-left:-4px}
+.agSecondary,.agAttach {background:var(--bg);border:1px solid var(--outline)}
+.agWorkspace {display:flex;min-height:0;min-width:0;position:relative}
+.agLeft,.agRight {width:207px;background:var(--bg);flex:none;min-height:0;border-right:1px solid var(--border);overflow:auto;overscroll-behavior:contain}
+.agPalette {padding:23px 13px}
+.agPalette h2 {margin:0 8px 6px}
+.agPalette p {margin:0 8px;font-size:12.5px}
+.agPalette section {margin-top:24px}
+.agPalette h3 {color:var(--muted);font-size:12px;margin:0 8px 6px}
+.agPalette button {cursor:grab;width:100%;justify-content:flex-start;gap:11px;text-align:left;padding:9px 8px;font-size:13.5px;font-weight:550}
+.agPalette button:active {cursor:grabbing}
+.agPalette small {font-size:11.5px;margin-top:1px}
+.agGlyph {width:33px;height:33px;border-radius:9px;background:color-mix(in srgb,var(--node) 11%,var(--bg));display:inline-grid;place-items:center;flex:none;color:var(--node)}
+.ag-start {--node:#116f94}
+.ag-write {--node:#325fdf}
+.ag-project {--node:#8851b3}
+.ag-specialist {--node:#117568}
+.ag-tool {--node:#a55215}
+.ag-decision {--node:#8347ba}
+.ag-review {--node:#b64e3c}
+.ag-output {--node:#098060}
+[data-theme=dark] .agGlyph {color:color-mix(in srgb,var(--node),white 47%);background:color-mix(in srgb,var(--node) 25%,var(--bg))}
+.agCanvas {flex:1;min-width:0;min-height:0;position:relative;isolation:isolate;background:var(--ag-paper);overflow:hidden}
+.agCanvas .react-flow {
+  --xy-controls-button-background-color:var(--bg); --xy-controls-button-color:var(--text);
+  --xy-controls-button-background-color-hover:var(--hover);--xy-controls-button-border-color:var(--border);
+  --xy-connectionline-stroke:var(--accent);--xy-connectionline-stroke-width:2;
+}
+.agCard {height:100%;border:1px solid var(--outline);padding:15px 16px 13px;background:var(--ag-card);border-radius:15px;
+  box-shadow:0 2px 4px #172f5108,0 6px 16px -6px #172f5115;
+  position:relative;transition:border-color .15s,box-shadow .15s}
+.agCanvas .react-flow__node:focus-visible {outline:2px solid var(--accent);outline-offset:5px;border-radius:16px}
+.agCanvas .react-flow__node:hover .agCard {border-color:color-mix(in srgb,var(--muted),var(--outline))}
+.agCanvas .react-flow__node.selected .agCard,.agCard.running {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 0 5px #497ad815,0 4px 15px #15377012}
+.agCanvas .react-flow__node .agCard.done {border-color:var(--ag-success)}
+.agCanvas .react-flow__node .agCard.error {border-color:var(--danger)}
+.agCard.error .agCardRow>svg {color:var(--danger)}
+.agCardName {flex:1;min-width:0}
+.agCardName b {display:block;font-size:15px;font-weight:605;letter-spacing:-.02em}
+.agCardName small {font-size:11.5px;font-weight:490;line-height:1.4;margin-bottom:1px}
+.agCaption {border-top:1px solid var(--border);margin-top:9px;padding-top:7px;font-size:12px;color:var(--muted)}
+.agPort {position:absolute;bottom:-1px;left:50%}
+.agPort.yes {left:27%}
+.agPort.no {left:73%}
+.agPort>span {position:absolute;top:8px;left:13px;font-size:12px;font-weight:610;background:var(--ag-paper);color:var(--ag-success)}
+.agPort.no>span {color:var(--muted)}
+.agCanvas .react-flow__handle {
+  width:12px;height:12px;border:2px solid #8da1bd;background:var(--bg);border-radius:100%;
+}
+.agCanvas .react-flow__handle:before {content:'';position:absolute;inset:-8px;border-radius:50%}
+.agCanvas .selected .react-flow__handle,.agCanvas .react-flow__handle:hover,.agCanvas .react-flow__handle.valid {background:var(--accent);box-shadow:0 0 0 1.5px var(--accent);border-color:var(--bg)}
+.agCanvas .react-flow__handle:hover {box-shadow:0 0 0 4px #467af335}
+.agCanvas .react-flow__controls {margin:18px;border-radius:10px;overflow:hidden;border:1px solid var(--border);box-shadow:var(--shadow)}
+.agCanvas .react-flow__controls-button {width:35px;height:34px;border-radius:0}
+.agCanvas .react-flow__controls-button svg {max-width:16px;max-height:16px;fill:currentColor}
+.agCanvas .react-flow__edge:hover path.react-flow__edge-path {stroke:var(--accent)!important}
+.agUnlink,.agShow {position:absolute;top:14px;left:50%;transform:translateX(-50%);border:1px solid var(--outline);background:var(--bg);box-shadow:var(--shadow);font-size:13px;padding:8px 12px}
+.agUnlink:active:not(:disabled) {transform:translateX(-50%)}
+.agShow {display:none}
+.agRight {width:clamp(300px,25vw,366px);display:flex;flex-direction:column;border-left:1px solid var(--border);border-right:0;overflow:hidden}
+.agRight.agRun {width:clamp(330px,32vw,475px)}
+.agHead {padding:19px 18px 17px;border-bottom:1px solid var(--border);flex:none}
+.agHead .icon {margin-left:auto}
+.agFields,.agPermissions {flex:1;display:flex;flex-direction:column;gap:16px;min-height:0;padding:20px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.agFields>*,.agPermissions>* {flex-shrink:0}
+.agField {font-size:13px;font-weight:545;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0}
+.agField :is(input,textarea,select),.agPending textarea {
+  appearance:auto;font:inherit;width:100%;min-width:0;line-height:1.52;
+  font-size:13.5px;color:var(--text);font-weight:420;border:1px solid var(--outline);
+  border-radius:9px;background:var(--bg);padding:8px 10px;text-overflow:ellipsis;
+}
+.agField textarea,.agPending textarea {min-height:120px;max-height:43dvh;resize:vertical;field-sizing:fixed}
+.agField .agInput,.agPending .agInput {height:clamp(165px,27vh,320px)}
+.agField :is(input,textarea,select):focus,.agAttach:focus-within,.agPending textarea:focus,.agName input:focus {outline:1.5px solid var(--accent);outline-offset:1px}
+.agCheck {display:flex;align-items:center;gap:8px;font-size:13px}
+.agAttach {display:inline-flex;align-items:center;position:relative;overflow:hidden;cursor:pointer}
+.agAttach:hover {background:var(--hover)}
+.agAttach input {position:absolute;opacity:0;inset:0;width:100%;cursor:pointer}
+.agLink {font-size:12.5px;color:var(--accent);font-weight:550;padding:4px 2px;white-space:normal;text-align:left}
+.agLink:hover:not(:disabled) {text-decoration:underline;background:none}
+.agLine {flex-wrap:wrap}
+.agLine .agLink:last-child {margin-left:auto}
+.agSkillList {display:grid;gap:8px}
+.agSkillList button:not(.agLink) {font-size:12px;background:var(--tint);color:var(--accent);justify-content:space-between;padding:7px 10px}
+.agRoutes {border-top:1px solid var(--border);padding-top:17px;display:grid;gap:12px}
+.agRoute {align-items:flex-end;gap:5px}
+.agRoute label {flex:1;font-size:12px;color:var(--muted)}
+.agRoute .icon {height:38px;border:1px solid var(--border)}
+.agRemove {margin-top:auto;align-self:start;color:var(--danger);padding:7px;font-size:13px}
+.agFoot {border-top:1px solid var(--border);padding:15px 18px;flex:none;justify-content:flex-end;flex-wrap:wrap}
+.agStatus {border-top:1px solid var(--border);padding:0 19px;font-size:12px;color:var(--muted);gap:7px}
+.agStat,.agSaveState {margin-left:14px;padding-left:16px;border-left:1px solid var(--border);margin-right:12px}
+.agSaveState {margin-left:auto;margin-right:0;border:none}
+.agStatus span {white-space:nowrap}
+.agPermissions {gap:12px}
+.agPermissions b,.agHistory b {font-size:13px}
+.agPermissions b+small {margin-top:-7px}
+.agPermissions details {margin-top:6px}
+.agPermissions h2 {font-size:19px}
+.agPermissions details p {white-space:pre-wrap;margin:10px 0 0;font-size:12px}
+.agPermissions details b {display:block;margin-bottom:2px}
+.agEditor summary {font-size:13px;line-height:1.5;cursor:pointer;color:var(--text)}
+.agHistory details {border-top:1px solid var(--border);padding-block:10px}
+.agHistory summary small {margin:3px 0 0 16px}
+.agHistory details>b {display:block;font-size:12px;margin:12px 0 6px}
+.agText {background:var(--soft);border:1px solid var(--border);padding:13px;border-radius:10px;white-space:pre-wrap;
+  overflow:auto;max-height:47vh;overflow-wrap:anywhere;line-height:1.55;font-size:13.5px;user-select:text}
+.agHistory .agText {font-size:12px}
+.agPending {display:grid;gap:12px}
+.agPending h3 {font-size:15px}
+.agPending .agText {max-height:34vh}
+.agFault {font-size:13px;padding:13px 17px;line-height:1.45;background:var(--soft)}
+.agComplete {color:var(--ag-success)}
+.agSpin {color:var(--accent);animation:agSpin 1s linear infinite}
+@keyframes agSpin {to{transform:rotate(360deg)}}
+.agDialog {display:grid;gap:14px}
+.agDialog .agFoot {padding:12px 0 0}
+.agDialog .agSecondary,.agDialog .agPrimary {justify-self:start}
+.agDialog .agTemplates {display:grid;gap:1px;margin:-6px -9px 0}
+.agDialog .agTemplates button {text-align:left;white-space:normal;padding:10px;justify-content:space-between}
+.agDialog .agTemplates button svg {color:var(--muted)}
+.agDialog h3 {padding-top:14px;border-top:1px solid var(--border);font-size:13px}
+.agSaved {justify-content:space-between}
+.agSaved>button:not(.icon) {font-size:13px;padding:7px 9px}
+.agSaved>.truncate {margin-right:auto;display:block;text-align:left}
+@media(max-width:1090px){
+  .agLeft {width:168px}
+  .agPalette {padding:18px 6px}
+  .agPalette button {gap:7px;font-size:13px}
+  .agPalette button small {font-size:10px}
+  .agActions .agPlain span,.agActions .agPlain svg+span+svg {display:none}
+  .agBar {padding-inline:10px;gap:9px}
+}
+@media(max-width:850px){
+  dialog.agEditor[open] {grid-template-rows:57px minmax(0,1fr) 32px}
+  .agLeft {display:none}
+  .agLeft.agVisible {display:block;position:absolute;top:0;bottom:0;left:0;z-index:2;width:201px;box-shadow:var(--shadow)}
+  .agShow {display:inline-flex;left:12px;top:12px;transform:none;padding:9px;z-index:3}
+  .agLeft.agVisible~.agShow {left:151px;padding:6px}
+  .agPalette {padding:20px 10px}
+  .agPalette button small {font-size:12px}
+  .agBar .agDivider,.agBack span,.agStatus .agStat {display:none}
+  .agBar {gap:6px}
+  .agStatus {padding-inline:12px;font-size:11px}
+  .agStatus .truncate {margin-left:10px}
+  .agBack>svg {margin:0}
+  .agName {flex:1}
+  .agName input {max-width:100%;width:100%;font-size:13px}
+  .agName svg {display:none}
+  .agActions {gap:0}
+  .agActions .agPlain {padding:0 7px}
+}
+@media(max-width:640px){
+  .agRight,.agRight.agRun {position:absolute;inset:auto 0 0;width:100%;border:0;border-top:1px solid var(--border);box-shadow:0 -4px 24px #172f5115;height:58%;border-radius:16px 16px 0 0;z-index:1}
+  .agRight.agRun {height:69%}
+  .agWorkspace:has(.agRight) .agCanvas {height:42%}
+  .agWorkspace:has(.agRun) .agCanvas {height:31%}
+  .agBar {padding:0 6px;gap:2px}
+  .agBar .agUndo,.agBack img,.agActions .agPrimary span,.agSaveState {display:none}
+  .agActions .agPrimary {padding:0 10px;margin-left:4px}
+  .agHead {padding:9px 14px}
+  .agFields,.agPermissions {padding:14px;gap:13px}
+  .agFoot {padding:10px 14px}
+  .agCanvas .react-flow__controls {margin:8px}
+  .agCanvas .react-flow__controls-button {height:31px;width:31px}
+  .agStatus .truncate {font-size:10px}
+  .agCardName b {font-size:16px}
+  .agField .agInput {height:155px}
+}

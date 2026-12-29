@@ -1,9 +1,9 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUpIcon, CopyIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ChatCircleIcon, FileTextIcon,
   GearSixIcon, IconContext, MagnifyingGlassIcon, PaperclipIcon, PlusIcon, ShieldCheckIcon, ImageIcon, ListChecksIcon,
   SidebarSimpleIcon, SquareIcon, SquaresFourIcon, TrashIcon, XIcon, GlobeIcon, BinocularsIcon,
-  FoldersIcon, FolderPlusIcon, MicrophoneIcon, PlugsConnectedIcon, FlowArrowIcon, CalendarDotsIcon, PuzzlePieceIcon } from '@phosphor-icons/react'
+  FoldersIcon, FolderPlusIcon, MicrophoneIcon, PlugsConnectedIcon, TreeStructureIcon, FlowArrowIcon, CalendarDotsIcon, PuzzlePieceIcon } from '@phosphor-icons/react'
 import { type Chat, type Depth, type Source, type Turn, type State, type ImageOptions, type ResearchJob, defaults, applyPacket, newChat, readDocument, reply, sameScope, snapshotTurns, status, title } from './client'
 import { ImageControls, Preview, samples } from './Pictures'
 import { budget, type BudgetReview } from './contextBudget'
@@ -23,6 +23,8 @@ import { lockVault, type ChatScope } from './projectApi'
 import '@fontsource-variable/geist'
 import './style.css'
 
+const AgentMode=lazy(()=>import('./AgentMode'))
+
 type Run = { chat: string; turn: string; controller: AbortController; project?:string; skills?:string[] }
 const mobile = window.matchMedia('(max-width: 760px)')
 
@@ -37,7 +39,7 @@ function App() {
   const [id, setId] = useState(chats[0].id)
   const [target, setTarget] = useState<string>()
   const [open, setOpen] = useState(!mobile.matches)
-  const [panel, setPanel] = useState<Panel|'skills'>()
+  const [panel, setPanel] = useState<Panel|'skills'|'agent'>()
   const [custom,setCustom] = useState<Skill[]>([])
   const [skillFile,setSkillFile] = useState<File>()
   const [editingDefaults,setEditingDefaults] = useState(false)
@@ -91,7 +93,7 @@ function App() {
       const change = (e as CustomEvent<{id:string;op:string;name?:string}>).detail
       if (!change) {
         setSkillFile(undefined)
-        setPanel(p=>p==='skills' ? undefined : p)
+        setPanel(p=>p==='skills' || p==='agent' ? undefined : p)
         if (run?.skills?.some(savedSkill)) run.controller.abort('The vault was locked. Reattach the skill to try again.')
       }
       if (!change || change.op !== 'rename') {
@@ -527,6 +529,7 @@ function App() {
         </div>
         <nav>
           <button className="newChat" onClick={() => startNew()}><PlusIcon weight="bold"/>New chat<kbd>⇧ ⌘ O</kbd></button>
+          <button onClick={() => setPanel('agent')}><TreeStructureIcon/>Agent mode</button>
           <button onClick={() => setPanel('projects')}><FoldersIcon/>Projects</button>
           <button onClick={() => reviewBudget()}><BinocularsIcon/>Research</button>
           <button className={home && imageMode ? 'selected' : ''} onClick={() => startNew(true)}><ImageIcon/>Create image</button>
@@ -706,7 +709,11 @@ function App() {
         setCustom={setCustom} forget={forgetSkill} close={closeSkills}
         projects={()=>{setSkillFile(undefined);setPanel('projects')}}/>
     </Modal>}
-    {panel && panel!=='skills' && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
+    {panel==='agent' && <Suspense fallback={<Modal heading="Agent mode" close={()=>setPanel(undefined)} wide><p role="status">Opening editor…</p></Modal>}>
+      <AgentMode draft={localChat && !scope ? chat.draft : ''} custom={custom} defaults={selectedSkills}
+        busy={!!run} close={()=>setPanel(undefined)} openDraft={text=>openDraft(text,undefined,'Draft · Agent mode')}/>
+    </Suspense>}
+    {panel && panel!=='skills' && panel!=='agent' && <Panels key={panel} {...{panel, select, insert, state, think, setThink, detail, setDetail, dark, setDark, scenery, setScenery}}
       pending={pending} confirmContext={choice=>pending && void send(pending.retry,undefined,pending.expand,choice)}
       selection={selection} review={review} reviewItems={reviewItems} draftTasks={draftTasks}
       openDraft={(text,actions)=>openDraft(text,chat.project,actions?'Draft · Transcript':'Draft · Workflow',actions?'actions':'chat')}

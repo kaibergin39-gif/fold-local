@@ -30,7 +30,7 @@ function nextHour() {
 }
 const message=(err:unknown)=>err instanceof Error ? err.message : 'Check your connection to Fold.'
 let selected=''
-function LockForm({exists,onOpen}:{exists:boolean;onOpen:(s:Snapshot)=>void}) {
+export function LockForm({exists,onOpen}:{exists:boolean;onOpen:(s:Snapshot)=>void}) {
   const [secret,setSecret]=useState('')
   const [repeat,setRepeat]=useState('')
   const [busy,setBusy]=useState(false)
