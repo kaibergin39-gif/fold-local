@@ -184,7 +184,7 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
       <div className="detail"><ShieldCheckIcon size={25}/><span><b>Local processing</b>
         <small>Neutrino-2 and FLUX.3 run on this Mac. Fold has no cloud fallback.</small></span></div>
       <p><b>Chats and saved replies</b> stay in this tab’s memory. Refresh or close the tab to clear them. The model may keep recent context in memory until you stop Fold.</p>
-      <p><b>Skills</b> guide one local reply. Imported instructions stay in this tab unless you save them to the encrypted vault. Only attach skills you trust. They can influence how Fold uses your chat and documents.</p>
+      <p><b>Skills</b> stay active across local replies. Your browser remembers the IDs of built-in defaults. Imported instructions stay in the tab unless you save them to the vault. Encrypted defaults return on unlock. Only enable skills you trust with your chat and documents.</p>
       <p><b>Projects</b> stores selected text and search vectors in encrypted files. Choose a project in chat to use its files and optional personal memory. Web and Research skip project context. Lock removes source cards and stops scheduled work. Existing replies remain in this tab until cleared.</p>
       <p><b>Voice</b> uses local Whisper. Recording starts only when you choose it. Get permission from everyone first.</p>
       <p><b>Connectors</b> run approved tools on selected data. Mac imports need separate permission. Optional Crossref and GitHub lookups send the identifiers and searches shown in the review. Those services see your IP address. Microsoft 365 is disabled.</p>
@@ -206,12 +206,12 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
         <button role="switch" aria-label="Mountain background" aria-checked={scenery} className="switch"
           onClick={() => setScenery(!scenery)}><span/></button>
       </div>
-      <p>Chats, bookmarks and preferences reset when the tab closes. Projects and schedules persist in your encrypted vault.</p>
+      <p>Chats and bookmarks reset when the tab closes. Built-in skill defaults stay in this browser. Your vault keeps projects, schedules and encrypted skills.</p>
       <button className="dangerLink" onClick={clear}><TrashIcon />Clear session</button>
     </>}
     {(panel === 'clear' || panel === 'remove') && <>
       <p>{panel === 'clear'
-        ? 'This clears chats, drafts, attachments, tab skills, bookmarks and connector permissions in this tab. It locks your open vault. Saved projects and encrypted skills remain on disk.'
+        ? 'This clears chats, drafts, attachments, tab skills, bookmarks and connector permissions in this tab. It locks your open vault. Built-in defaults and encrypted data remain saved.'
         : 'This removes the chat, its attached text and any saved replies from this tab.'} This cannot be undone.</p>
       <div className="confirm">
         <button className="outline" onClick={dismiss}>Cancel</button>

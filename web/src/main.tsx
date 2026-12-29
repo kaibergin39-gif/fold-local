@@ -13,6 +13,7 @@ import { WebField, webRequest, webProblem } from './Web'
 import { labels, Modal, type Panel, Panels, ConnectorsPanel } from './panels'
 import { Skills } from './Skills'
 import type { Skill } from './skillApi'
+import { savedSkill, useSkillDefaults } from './skillDefaults'
 import { Conversation } from './Conversation'
 import { actionPrompt, prompts } from './prompts'
 import './connectors.css'
@@ -24,7 +25,6 @@ import './style.css'
 
 type Run = { chat: string; turn: string; controller: AbortController; project?:string; skills?:string[] }
 const mobile = window.matchMedia('(max-width: 760px)')
-const savedSkill = (id:string) => id.startsWith('vault/')
 
 // Keep the visible exchange, but drop the instructions and prevent an implicit replay.
 function dropSkills(chat:Chat, matches:(id:string)=>boolean) {
@@ -40,6 +40,7 @@ function App() {
   const [panel, setPanel] = useState<Panel|'skills'>()
   const [custom,setCustom] = useState<Skill[]>([])
   const [skillFile,setSkillFile] = useState<File>()
+  const [editingDefaults,setEditingDefaults] = useState(false)
   const [researchDraft, setResearchDraft] = useState<ResearchJob>()
   const [selection,setSelection] = useState('')
   const [pending,setPending] = useState<BudgetReview>()
@@ -55,6 +56,7 @@ function App() {
   const checking=useRef(false)
   const [reading, setReading] = useState<string>()
   const [warning, setWarning] = useState('')
+  const skillDefaults = useSkillDefaults(setWarning)
   const [drag, setDrag] = useState(false)
   const [imagesInstalled, setImagesInstalled] = useState<boolean>()
   const input = useRef<HTMLTextAreaElement>(null)
@@ -66,6 +68,9 @@ function App() {
   const imageMode = chat.mode === 'image'
   const web = chat.mode === 'chat' && chat.webDraft !== undefined ? webRequest(chat.webDraft) : undefined
   const localChat = chat.mode==='chat' && !web && !chat.page
+  // Undefined inherits the library defaults. An empty override is an explicit opt-out.
+  const selectedSkills = chat.skills ?? skillDefaults.active
+  const activeSkills = localChat && selectedSkills.length ? selectedSkills : undefined
   // Action extraction uses only the submitted notes, but its output still belongs
   // to the selected project and memory scope for history, locking and saving.
   const scope = chat.mode === 'actions' || (chat.mode === 'chat' && !web && !chat.page) ? chat.project : undefined
@@ -181,6 +186,7 @@ function App() {
     const empty = chats.find(c => !c.turns.length && !c.draft && !c.imageDraft && !c.file && !c.project && !c.skills?.length)
     const next = empty ? {...empty} : newChat()
     next.project = undefined
+    next.skills = undefined
     next.mode = image ? 'image' : 'chat'
     next.webDraft = undefined
     setChats(prev => [next, ...prev.filter(c => c.id !== next.id)])
@@ -192,7 +198,8 @@ function App() {
     setChats(prev => prev.map(c => c.id === id ? {...c, ...update} : c))
   }
 
-  function showSkills(file?:File) {
+  function showSkills(file?:File, defaults=false) {
+    setEditingDefaults(defaults)
     setSkillFile(file)
     setPanel('skills')
   }
@@ -202,15 +209,19 @@ function App() {
     setPanel(undefined)
   }
 
-  function applySkills(skills:Skill[]) {
-    edit({skills, ...(skills.length ? {mode:'chat',webDraft:undefined,page:undefined} : {})})
+  async function applySkills(skills:Skill[]|undefined, signal:AbortSignal) {
     setWarning('')
+    if (editingDefaults && skills) await skillDefaults.save(skills,signal)
+    if (signal.aborted) return
+    edit({skills:editingDefaults ? undefined : skills,
+      ...(!editingDefaults && skills?.length ? {mode:'chat',webDraft:undefined,page:undefined} : {})})
     closeSkills()
     if (mobile.matches) setOpen(false)
     requestAnimationFrame(()=>input.current?.focus())
   }
 
   function forgetSkill(key:string) {
+    skillDefaults.forget(key)
     if (run?.skills?.includes(key)) run.controller.abort('A skill was removed. Please ask again.')
     setChats(prev=>prev.map(c=>dropSkills(c,id=>key===id)))
     setPending(undefined)
@@ -399,6 +410,7 @@ function App() {
 
   async function send(retry = false, research?:ResearchJob, expand = false, choice?:'compact'|'latest') {
     if (run || state !== 'ready' || reading === id) return
+    if (localChat && skillDefaults.restoring && !research && !retry) return
     if (!retry && !research && (invalidWeb || seedError || (imageMode && (!imagesInstalled || draft.length > 1600)))) return
     const last = chat.turns.at(-1)
     const savedPage = last?.sources?.[0]?.pageText ? last.sources[0] : undefined
@@ -417,10 +429,11 @@ function App() {
     if (expand && (!last || web || (last.web && !savedPage) || last.research || chat.mode !== 'chat')) return
     const turn: Turn = research ? {id:crypto.randomUUID(), mode:'research', prompt:research.topic, answer:'', research,
       researchTiming:{start:performance.now()}}
-      : expand ? {id:crypto.randomUUID(), mode:'chat', prompt, answer:'', detail:'detailed', page:savedPage, project:scope}
+      : expand ? {id:crypto.randomUUID(), mode:'chat', prompt, answer:'', detail:'detailed', page:savedPage, project:scope,
+          skills:savedPage ? undefined : activeSkills}
       : retry ? {...chat.turns.at(-1)!, detail, answer: '', actions: undefined, error: undefined, activity: undefined, projectContext:undefined, proposal: undefined, webProposal: undefined}
       : {id: crypto.randomUUID(), mode:chat.mode, prompt, answer: '', web, project:scope,
-          skills: localChat && chat.skills?.length ? chat.skills : undefined,
+          skills: activeSkills,
           detail, page: chat.mode === 'chat' && !web ? chat.page : undefined,
           file: imageMode ? undefined : chat.file, options: imageMode ? chat.options : undefined}
     const turns = [...(retry ? chat.turns.slice(0, -1) : chat.turns), turn]
@@ -445,7 +458,6 @@ function App() {
       next.imageDraft = ''
       next.options = {...chat.options, reference:undefined, seed:''}
     } else if (!retry && !expand) {
-      if (turn.skills) next.skills = undefined
       next.mode = 'chat'
       next.webDraft = undefined
       next.page = undefined
@@ -480,6 +492,7 @@ function App() {
     if (all) {
       clearConnectors()
       setCustom([])
+      skillDefaults.clearTab()
       setSkillFile(undefined)
       void lockVault().catch(e=>setWarning(e.message))
     }
@@ -499,6 +512,8 @@ function App() {
     : state === 'loading' ? 'Loading Neutrino-2 on this Mac…'
     : (imageBusy || state === 'rendering') ? 'Chat will resume when the image finishes rendering.'
     : run && !active ? 'Finishing another chat. You can send your message when it’s done.'
+    : localChat && skillDefaults.restoring ? 'Restoring skill defaults…'
+    : localChat && skillDefaults.limited && !chat.skills ? 'Some defaults could not be combined. Review the active skills in the sidebar.'
     : ''
 
   return <div className={'app' + (open ? ' open' : '')}>
@@ -522,7 +537,9 @@ function App() {
           <div className="navRule"/>
           <button onClick={() => setPanel('search')}><MagnifyingGlassIcon/>Search chats<kbd>⌘ K</kbd></button>
           <button onClick={() => setPanel('prompts')}><SquaresFourIcon/>Prompt library</button>
-          <button onClick={() => showSkills()}><PuzzlePieceIcon/>Skills</button>
+          <button onClick={() => showSkills(undefined,true)} disabled={skillDefaults.restoring} title="Manage default skills">
+            <PuzzlePieceIcon/>Skills{skillDefaults.active.length>0 && <span className="defaultSkillCount" aria-hidden="true">{skillDefaults.active.length}</span>}
+          </button>
           <button onClick={() => setPanel('saved')}><BookmarkSimpleIcon/>Saved replies</button>
         </nav>
         <h3>Recent chats</h3>
@@ -603,10 +620,11 @@ function App() {
               <Preview file={reference.file}/><span className="truncate">{reference.name}</span>
               <button aria-label="Remove reference" onClick={() => edit({options:{...chat.options,reference:undefined}})}><XIcon size={15}/></button>
             </div>}
-            {localChat && !!chat.skills?.length && <div className="attachedSkills" aria-label="Skills for this reply">
-              {chat.skills.map(s=><span className="file" key={s.id}>
+            {activeSkills && <div className="attachedSkills" role="group" aria-label="Active skills">
+              {activeSkills.map(s=><span className="file" key={s.id} title={chat.skills ? 'Active in this chat' : 'Default skill'}>
                 <PuzzlePieceIcon size={16}/><span className="truncate">{s.name}</span>
-                <button aria-label={'Remove skill '+s.name} onClick={()=>edit({skills:chat.skills?.filter(x=>x.id!==s.id)})}>
+                <button aria-label={'Remove skill '+s.name} title="Turn off for this chat"
+                  onClick={()=>edit({skills:activeSkills.filter(x=>x.id!==s.id)})}>
                   <XIcon size={14}/></button>
               </span>)}
             </div>}
@@ -634,8 +652,8 @@ function App() {
               {imageMode ? <ImageControls options={chat.options} change={options => edit({options})} pick={() => picker.current?.click()}/> : <>
               <button className="tool" title="Attach a document, spreadsheet, scan or export · Up to 5 MiB"
                 disabled={!!reading} onClick={() => picker.current?.click()}><PaperclipIcon/>Attach</button>
-              {localChat && <button className="tool" title="Choose skills for one reply" aria-label="Choose skills"
-                aria-pressed={!!chat.skills?.length} onClick={()=>showSkills()}><PuzzlePieceIcon/>Skills</button>}
+              {localChat && <button className="tool" title="Choose skills for this chat" aria-label="Choose skills"
+                disabled={skillDefaults.restoring} aria-pressed={!!activeSkills} onClick={()=>showSkills()}><PuzzlePieceIcon/>Skills</button>}
               {localChat && <button className="tool" aria-label="Local tools" title="Use a local connector with this message"
                 disabled={!!run || !!reading} onClick={()=>void openTools()}><PlugsConnectedIcon/>Tools</button>}
               <button className="tool" title="Spend more time on complex requests" aria-pressed={think}
@@ -656,7 +674,7 @@ function App() {
                 ? <button className="send" title="Stop" aria-label="Stop" onClick={() => run?.controller.abort()}>
                     <SquareIcon size={15} weight="fill" /></button>
                 : <button className="send" title={imageMode ? 'Generate image' : 'Send message'} aria-label={imageMode ? 'Generate image' : 'Send message'} onClick={() => void openTools(true)}
-                    disabled={!!run || state !== 'ready' || reading === id || (imageMode ? !imagesInstalled || !draft.trim() || seedError || draft.length > 1600 : web ? invalidWeb : !draft.trim() && !chat.file)}>
+                    disabled={!!run || state !== 'ready' || reading === id || (localChat && skillDefaults.restoring) || (imageMode ? !imagesInstalled || !draft.trim() || seedError || draft.length > 1600 : web ? invalidWeb : !draft.trim() && !chat.file)}>
                     <ArrowUpIcon weight="bold" size={21}/></button>}
             </div>
           </div>
@@ -683,7 +701,8 @@ function App() {
       </Suspense>
     </Modal>}
     {panel==='skills' && <Modal heading="Skills" close={closeSkills} wide>
-      <Skills selected={chat.skills || []} custom={custom} file={skillFile} apply={applySkills}
+      <Skills selected={editingDefaults ? skillDefaults.active : selectedSkills} custom={custom} file={skillFile} apply={applySkills}
+        defaults={editingDefaults} overridden={chat.skills!==undefined}
         setCustom={setCustom} forget={forgetSkill} close={closeSkills}
         projects={()=>{setSkillFile(undefined);setPanel('projects')}}/>
     </Modal>}

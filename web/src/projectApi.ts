@@ -82,6 +82,7 @@ export async function unlock(passphrase:string,create:boolean):Promise<Snapshot>
   const {token:session,...rest}=await json<Snapshot & {token:string}>('unlock',{passphrase,create})
   epoch++
   token=session
+  window.dispatchEvent(new Event('fold-vault-unlock'))
   return rest
 }
 export async function command<T=Snapshot>(data:{op:string;project?:string;[key:string]:unknown}):Promise<T> {

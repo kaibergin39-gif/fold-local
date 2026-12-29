@@ -22,7 +22,9 @@ class SkillTests(unittest.TestCase):
     def test_existing_archive_has_no_saved_skills(self):
         data = Archive.model_validate_json('{"projects":[{"name":"Existing"}]}')
         self.assertEqual(data.skills, [])
+        self.assertEqual(data.skill_defaults, [])
         self.assertNotIn("skills", data.model_dump())
+        self.assertNotIn("skill_defaults", data.model_dump())
         self.assertEqual(data.projects[0].name, "Existing")
 
     def test_ref_rejects_spoofing_and_incomplete_tab_records(self):
@@ -154,3 +156,61 @@ class SkillAPITests(unittest.IsolatedAsyncioTestCase):
         self.vault.sessions[token] = 0
         await self.call("list", 401, token=token)
         self.assertIsNone(self.vault.data)
+
+    async def test_default_order_survives_unlock_and_deletion_clears_the_reference(self):
+        secret = "Synthetic passphrase for skills"
+        token = await self.vault.unlock(secret, True)
+        first = (await self.call("save", token=token, skill=preview("a.txt", BODY).model_dump()))["skill"]
+        second = (await self.call("save", token=token, skill=preview("b.txt", "Second").model_dump()))["skill"]
+        ids = [first["id"], second["id"]]
+        self.assertNotIn("defaults", await self.call("list", token=token))
+        self.assertNotIn(first, (await self.call("list", token=token, defaults_only=True))["skills"])
+        await self.call("defaults", ids=ids[:1], token=token)
+        active = await self.call("list", token=token, defaults_only=True)
+        self.assertIn(first, active["skills"])
+        self.assertNotIn(second, active["skills"])
+        self.assertEqual(await self.call("defaults", ids=ids, token=token), {"ok": True})
+        expires = self.vault.sessions[token]
+        self.assertEqual((await self.call("list", token=token))["defaults"], ids)
+        self.assertEqual(self.vault.sessions[token], expires)
+        self.assertNotIn(first["id"].encode(), self.path.read_bytes())
+        self.assertNotIn("defaults", await self.call("list"))
+        self.vault.lock()
+        await self.call("defaults", 401, ids=[], token=token)
+        await self.call("list", 401, token=token)
+        self.assertNotIn("defaults", await self.call("list"))
+        unlock = await self.client.post("projects/unlock", json={"create": False, "passphrase": secret})
+        self.assertNotIn(first["id"], unlock.text)
+        token = unlock.json()["token"]
+        self.assertEqual((await self.call("list", token=token))["defaults"], ids)
+        with patch("assistant.vault.save", side_effect=OSError):
+            await self.call("delete", 503, token=token, id=first["id"])
+        snapshot = await self.call("list", token=token)
+        self.assertEqual(snapshot["defaults"], ids)
+        self.assertIn(first, snapshot["skills"])
+        await self.call("delete", token=token, id=first["id"])
+        self.vault.lock()
+        token = await self.vault.unlock(secret, False)
+        self.assertEqual((await self.call("list", token=token))["defaults"], ids[1:])
+        await self.call("defaults", token=token, ids=[])
+        self.assertNotIn("defaults", await self.call("list", token=token))
+        self.assertNotIn("skill_defaults", self.vault.data.model_dump())
+
+    async def test_default_validation_is_atomic_and_vault_only(self):
+        await self.call("defaults", 401, ids=[])
+        token = await self.vault.unlock("Synthetic passphrase for skills", True)
+        ids = []
+        for i in range(4):
+            tab = preview(f"{i}.txt", str(i) + ("é" * 6144 if i < 2 else ""))
+            ids.append((await self.call("save", token=token, skill=tab.model_dump()))["skill"]["id"])
+        chosen = [ids[2], ids[0], ids[3]]
+        await self.call("defaults", token=token, ids=chosen)
+        await self.call("defaults", 401, token="wrong", ids=[])
+        for selection, status in [
+            (ids, 422), (ids[:2], 413), ([ids[0], ids[0]], 422),
+            (["superpowers/brainstorming"], 422), ([tab.id], 422),
+            ([ids[0], "vault/" + "f" * 32], 404), (["vault/invalid"], 422),
+        ]:
+            with self.subTest(selection):
+                await self.call("defaults", status, token=token, ids=selection)
+                self.assertEqual((await self.call("list", token=token))["defaults"], chosen)

@@ -101,6 +101,7 @@ class Project(Record):
 
 
 SkillId = Annotated[str, Field(pattern=r"^(?:superpowers/[a-z][a-z0-9-]{0,95}|(?:tab|vault)/[0-9a-f]{32})$")]
+VaultSkillId = Annotated[str, Field(pattern=r"^vault/[0-9a-f]{32}$")]
 MAX_SKILL_BYTES = 24 * 1024
 
 
@@ -128,6 +129,7 @@ class Archive(Record):
     projects: list[Project] = []
     # Keep the original archive format until a skill is explicitly saved.
     skills: list[Skill] = Field(default_factory=list, exclude_if=lambda items: not items)
+    skill_defaults: list[VaultSkillId] = Field(default_factory=list, max_length=3, exclude_if=lambda ids: not ids)
 
 
 def find(items, key):

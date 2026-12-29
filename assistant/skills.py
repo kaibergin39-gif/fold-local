@@ -9,7 +9,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from .vault import MAX_SKILL_BYTES, Record, Skill, SkillId, Vault, uid
+from .vault import MAX_SKILL_BYTES, Archive, Record, Skill, SkillId, Vault, VaultSkillId, uid
 
 router = APIRouter(prefix="/api/skills")
 MAX_FILE_BYTES = 32 * 1024
@@ -131,6 +131,7 @@ def preview(filename: str, text: str) -> Skill:
 
 class ListSkills(Record):
     op: Literal["list"]
+    defaults_only: bool = False
 
 
 class Preview(Record):
@@ -146,10 +147,15 @@ class Save(Record):
 
 class Delete(Record):
     op: Literal["delete"]
-    id: str = Field(pattern=r"^vault/[0-9a-f]{32}$")
+    id: VaultSkillId
 
 
-COMMAND = TypeAdapter(Annotated[ListSkills | Preview | Save | Delete, Field(discriminator="op")])
+class Defaults(Record):
+    op: Literal["defaults"]
+    ids: list[VaultSkillId] = Field(max_length=3)
+
+
+COMMAND = TypeAdapter(Annotated[ListSkills | Preview | Save | Delete | Defaults, Field(discriminator="op")])
 
 
 @router.post("")
@@ -166,13 +172,38 @@ async def manage(request: Request):
     vault: Vault = request.app.state.vault
     token = request.headers.get("x-fold-session", "")
     if isinstance(cmd, ListSkills):
-        saved = vault.check(token, touch=False).skills if token else []
-        return {"skills": [*bundled(), *saved]}
+        if not token:
+            return {"skills": list(bundled())}
+        data = vault.check(token, touch=False)
+        # Restoring the active chips on unlock doesn't require loading unrelated
+        # private instructions into the browser.
+        saved = [s for s in data.skills if not cmd.defaults_only or s.id in data.skill_defaults]
+        result: dict[str, list[Skill] | list[str]] = {"skills": [*bundled(), *saved]}
+        if data.skill_defaults:
+            result["defaults"] = data.skill_defaults
+        return result
 
-    saved = vault.check(token).skills
+    data = vault.check(token)
+    if isinstance(cmd, Defaults):
+        # Validate in the same order and against the same budget as a chat request.
+        resolve([SkillRef(id=key) for key in cmd.ids], vault, token)
+
+        def set_defaults(archive: Archive):
+            archive.skill_defaults = cmd.ids
+
+        if cmd.ids != data.skill_defaults:
+            vault.commit(set_defaults)
+        return {"ok": True}
+
+    saved = data.skills
     if isinstance(cmd, Delete):
         target = _find(saved, cmd.id)
-        vault.commit(lambda data: data.skills.remove(target))
+
+        def remove(archive: Archive):
+            archive.skills.remove(target)
+            archive.skill_defaults = [key for key in archive.skill_defaults if key != target.id]
+
+        vault.commit(remove)
         return {"ok": True}
 
     skill = cmd.skill

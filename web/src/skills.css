@@ -1,7 +1,14 @@
 .skillLibrary { color:var(--text); overflow-wrap:anywhere; --reserved:290px }
 .skillLibrary button:disabled { opacity:.55 }
 .skillLibrary button { font-size:13.5px }
-.skillLibrary > p { line-height:1.55; margin:0 0 16px }
+.skillScope { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 16px }
+.skillScope p { flex:1 1 270px; line-height:1.55; margin:0 }
+.skillScope b { color:var(--ink); font-weight:560 }
+.skillScope .outline { color:var(--accent); height:32px; padding-inline:10px }
+.defaultSkillCount {
+  margin-left:auto; font-size:12px; line-height:20px; min-width:20px; text-align:center;
+  background:var(--tint); color:var(--accent); border-radius:12px; font-variant-numeric:tabular-nums;
+}
 .skillLibrary > [role=alert] { color:var(--danger); font-size:13px; margin:10px 0 0 }
 .skillTools,.skillHint,.skillReview,.skillManage,.skillConfirm,.skillFooter,.skillPicks {
   display:flex; flex-wrap:wrap; align-items:center; gap:9px;
@@ -71,7 +78,7 @@
 @media (max-width:560px) {
   .skillLibrary { --reserved:360px }
   .skillLibrary:has(.skillPicks) { --reserved:402px }
-  .skillLibrary > p { margin-bottom:12px; font-size:13px }
+  .skillScope { margin-bottom:12px; font-size:13px }
   .skillTools .searchbox { padding-inline:10px }
   .skillTools .searchbox input { font-size:16px }
   .skillTools .outline,.skillFooter button { padding-inline:10px; gap:5px }

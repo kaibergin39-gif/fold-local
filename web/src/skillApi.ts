@@ -20,7 +20,9 @@ async function request<T>(data:{op:string; [key:string]:unknown}, signal:AbortSi
   return result
 }
 
-export const listSkills = (signal:AbortSignal) => request<{skills:Skill[]}>({op:'list'},signal)
+export const listSkills = (signal:AbortSignal,defaultsOnly=false) =>
+  request<{skills:Skill[]; defaults?:string[]}>({op:'list',defaults_only:defaultsOnly},signal)
+export const saveSkillDefaults = (ids:string[],signal:AbortSignal) => request<{ok:true}>({op:'defaults',ids},signal)
 export const saveSkill = (skill:Skill,signal:AbortSignal) => request<{skill:Skill}>({op:'save',skill},signal)
 export const deleteSkill = (id:string,signal:AbortSignal) => request<{ok:true}>({op:'delete',id},signal)
 

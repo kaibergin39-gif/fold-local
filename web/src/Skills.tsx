@@ -8,7 +8,9 @@ type Props = {
   selected:Skill[]
   custom:Skill[]
   file?:File
-  apply:(skills:Skill[])=>void
+  defaults:boolean
+  overridden:boolean
+  apply:(skills:Skill[]|undefined,signal:AbortSignal)=>Promise<void>
   setCustom:(skills:Skill[])=>void
   forget:(id:string)=>void
   projects:()=>void
@@ -24,7 +26,7 @@ const size = (skill:Skill) => new TextEncoder().encode(skill.instructions).lengt
 const kib = (bytes:number) => bytes>0 && bytes<103 ? '<0.1' : Number((bytes/1024).toFixed(1))
 const normalize = (text:string) => text.toLowerCase().replace(/[-_]+/g,' ')
 
-export function Skills({selected,custom,file,apply,setCustom,forget,projects,close}:Props) {
+export function Skills({selected,custom,file,defaults,overridden,apply,setCustom,forget,projects,close}:Props) {
   const [library,setLibrary] = useState<Skill[]>([])
   const [ids,setIds] = useState(()=>selected.map(s=>s.id))
   const [query,setQuery] = useState('')
@@ -146,7 +148,12 @@ export function Skills({selected,custom,file,apply,setCustom,forget,projects,clo
   }
 
   return <section className="skillLibrary" aria-label="Skill library">
-    <p>Choose up to three skills for one local reply. Skills can’t run scripts, browse or grant permissions.</p>
+    <div className="skillScope">
+      {defaults ? <p><b>Default skills</b> stay on in this chat and all new local chats. Other chats with their own selections keep them.</p>
+        : <p><b>This chat</b> keeps your selection across replies. Change defaults in the sidebar.</p>}
+      {!defaults && overridden && !preview && <button className="outline" disabled={!!busy}
+        onClick={()=>run('Restoring defaults…',signal=>apply(undefined,signal))}>Use defaults</button>}
+    </div>
     <div hidden={!!preview}>
       <div className="skillTools">
         <label className="searchbox">
@@ -231,8 +238,9 @@ export function Skills({selected,custom,file,apply,setCustom,forget,projects,clo
       {!preview && <button className="outline" onClick={close}>Cancel</button>}
       {preview ? <button className="skillApply" disabled={!!busy} onClick={()=>toggle(preview)}>
         {ids.includes(preview.id)?'Deselect skill':'Select skill'}
-      </button> : <button className="skillApply" disabled={!!busy || !library.length || (!chosen.length && !selected.length)} onClick={()=>apply(chosen)}>
-        {chosen.length || !selected.length ? 'Attach skills' : 'Remove all'}
+      </button> : <button className="skillApply" disabled={!!busy || !library.length || (!chosen.length && !selected.length)}
+        onClick={()=>run('Applying skills…',signal=>apply(chosen,signal))}>
+        {defaults ? 'Save defaults' : chosen.length || !selected.length ? 'Attach skills' : 'Remove all'}
       </button>}
     </div>}
   </section>
