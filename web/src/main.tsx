@@ -206,7 +206,7 @@ function App() {
   }
 
   function edit(update: Partial<Chat>) {
-    if ('webDraft' in update && (!update.webDraft || !/^https:\/\//i.test(update.webDraft.trim())))
+    if ('webDraft' in update && update.webDraft === undefined)
       update={...update,webOptions:undefined}
     // Only an empty composer can start a manually authored draft. Inserting a
     // workflow result, transcript or template resets its title eligibility.

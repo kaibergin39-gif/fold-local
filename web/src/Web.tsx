@@ -6,19 +6,20 @@ import './web.css'
 
 export function webRequest(raw: string, options?:BrowserOptions): WebRequest {
   const value = raw.trim()
-  const page = /^https:\/\//i.test(value)
-  if (!page) return {value, kind:'search'}
-  if (!options?.browser) return {value, kind:'page'}
-  return {value, kind:'page', browser:options.browser,
+  // A reader can be chosen before typing. Never send a partial address
+  // or other text to search while the user is preparing a browser request.
+  if (options?.browser) return {value, kind:'page', browser:options.browser,
     focus:options.browser==='navigate' ? options.focus?.trim() : undefined}
+  return {value, kind:/^https:\/\//i.test(value) ? 'page' : 'search'}
 }
 
 export function webProblem({kind, value,browser,focus}: WebRequest) {
   if (!value) return ''
   if (kind === 'page') {
+    if (!/^https:\/\//i.test(value)) return 'Enter a public https:// link or choose Text only to search.'
     try {
       const url = new URL(value)
-      if (!url.username && !url.password && !url.port && !/[\s\\]/.test(value))
+      if (url.protocol==='https:' && !url.username && !url.password && !url.port && !/[\s\\]/.test(value))
         return browser==='navigate' ? focusProblem(focus)??'' : ''
     } catch { /* show a single instruction for invalid links */ }
     return 'Use one public HTTPS link without credentials or a custom port.'
@@ -51,12 +52,14 @@ export function WebField({draft,options,change,setDraft,submit}: Props) {
       {page ? <LinkIcon size={18}/> : <MagnifyingGlassIcon size={18}/>}
       <input aria-label="Web search or HTTPS link" aria-describedby="webHint" autoFocus autoComplete="off"
         spellCheck={false} autoCorrect="off" autoCapitalize="none" maxLength={8192}
-        placeholder="Search the web or paste an HTTPS link" value={draft}
+        placeholder={job.browser ? 'Paste a public https:// link' : 'Search the web or paste an HTTPS link'} value={draft}
         onChange={event => setDraft(event.target.value)}/>
       <button aria-label="Turn off web" title="Turn off web" onClick={() => setDraft()}><XIcon size={16}/></button>
     </div>
-    {page && <BrowserPicker value={options??{}} change={change}/>}
-    <p id="webHint" className={problem ? 'invalid' : ''}>{problem || (job.browser
+    <BrowserPicker value={options??{}} change={change}/>
+    <p id="webHint" className={problem ? 'invalid' : ''}>{problem || (!job.value && !job.browser
+      ? 'Choose Playwright or Agent Browser for HTTPS links. Keyword searches go to Mwmbl.'
+      : job.browser
       ? 'Review access when you send. Instructions and files stay on this Mac.'
       : page
       ? 'Only this link goes to the website. Your instructions and files stay local.'

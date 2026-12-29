@@ -48,7 +48,7 @@ If a later writer changes or drops citations, check the original online step und
 
 Choose **Library → Explore a site**. The sample starts at the Python documentation home page. Review the URL and goal, then choose **Allow once**. Compare the tutorial and library citations at the review step. Edit the URL and goal to reuse the workflow on another public site.
 
-The same **Page reader** is available in chat after you paste an HTTPS link. **Research** and **Deep Research** offer the browser options when you allow at least two page reads.
+In chat, click **Web** to show **Page reader** below the search field. You can choose a reader before pasting a public HTTPS link. Choose **Text only** to switch back to keyword search. **Research** and **Deep Research** offer the browser options when you allow at least two page reads.
 
 | Reader | Web | Research |
 | --- | --- | --- |

@@ -60,7 +60,7 @@ Double-click **Stop Fold.command** to shut down Fold. Next time, double-click **
 1. Choose **Try a meeting** and press **Return**. For your own notes, choose **Action items** and paste or attach them.
 2. Check the source quotes and choose **Review & save tasks**. Reopen them under **Projects → Actions** and choose **Draft follow-up**.
 3. To reuse files and preferences across chats, choose **Project**, create an encrypted vault and add a file or memory. Select **Use project in chat**. You can switch **Personal memory** off independently.
-4. Choose **Web**, paste a public HTTPS link and open [Page reader](docs/previews/browser-reader.png). **Text only** is the default. **Render** runs JavaScript. **Follow links** uses your public goal to read up to two additional pages on the same origin. [Browser controls and limits](docs/agent-mode.md#browser-controls)
+4. Choose **Web** to see [Page reader](docs/previews/browser-reader.png) below the search field. Leave **Text only** selected for keyword searches or simple pages. For a public HTTPS link, choose **Render · Playwright** to run JavaScript or **Follow links · Agent Browser** to explore up to two additional pages on the same site. [Browser controls and limits](docs/agent-mode.md#browser-controls)
 
 ## Agent mode
 
