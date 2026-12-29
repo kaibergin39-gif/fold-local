@@ -18,7 +18,7 @@ from pydantic_ai.models.function import FunctionModel
 from assistant import api
 from assistant.library import Index, Point, answer, chunks, validate
 from assistant.schedules import advance, tick
-from assistant.vault import Document, Passage, Project, Schedule, Vault
+from assistant.vault import AgentSchedule, Answer, Document, Passage, Project, Schedule, Vault, uid
 
 SECRET = 'Passphrase for a temporary vault.'
 TEXT = 'Mina owns the handover. The deadline is Monday.'
@@ -113,6 +113,45 @@ class VaultTests(unittest.IsolatedAsyncioTestCase):
         token=await copy.unlock(SECRET,False)
         self.assertEqual(copy.check(token).projects[0].items[0].text,TEXT)
         self.assertEqual(len(list(self.path.parent.iterdir())),1)
+
+    async def test_workspace_returns_only_selected_project_metadata_without_extending_idle_time(self):
+        project = self.v.data.projects[0]
+        saved = Document(name='Brief', kind='chat', requires_memory=True, text=TEXT)
+        file = Document(name='Plan.md', kind='file', text='Résumé')
+        project.items = [saved, Document(name='Secret', kind='memory', text=TEXT), file]
+        job = Schedule(name='Check progress', kind='ask', text=TEXT, due=time.time()+3600, repeat='weekly',
+                       results=[Answer(question='Private', text=TEXT, sources=[])])
+        project.schedules = [job]
+        other = Project(name='Other', items=[Document(name='Private file', kind='file', text=TEXT)],
+                        schedules=[Schedule(name='Other task', kind='reminder', text=TEXT, due=job.due, repeat='once')])
+        self.v.data.projects.insert(0, other)
+        self.v.data.agent_schedules = [
+            AgentSchedule(id=uid(), name='Workflow', project=pid, graph='Private graph',
+                          due=job.due, repeat='daily', enabled=False)
+            for pid in (other.id, '', self.pid)]
+        token = self.client.headers['x-fold-session']
+        deadline = self.v.sessions[token] = time.monotonic()+60
+        self.assertEqual(await self.op('workspace'), {
+            'id': self.pid,
+            'items': [{'id': saved.id, 'name': 'Brief', 'kind': 'chat', 'added': saved.added,
+                       'requires_memory': True, 'size': len(TEXT)},
+                      {'id': file.id, 'name': 'Plan.md', 'kind': 'file', 'added': file.added,
+                       'requires_memory': False, 'size': 6}],
+            'schedules': [{'id': job.id, 'name': job.name, 'due': job.due, 'enabled': True,
+                           'completed': False, 'running': False}],
+            'agents': [{'id': self.v.data.agent_schedules[-1].id, 'name': 'Workflow', 'enabled': False}],
+        })
+        self.assertEqual(self.v.sessions[token], deadline)
+        self.assertFalse(self.calls)
+
+    async def test_workspace_requires_a_current_session_and_known_project(self):
+        self.assertEqual(await self.op('workspace'), {'id': self.pid, 'items': [], 'schedules': [], 'agents': []})
+        for project in ('', 'missing'):
+            r = await self.client.post('manage', json={'op': 'workspace', 'project': project})
+            self.assertEqual(r.status_code, 404)
+        self.v.sessions[self.client.headers['x-fold-session']] = 0
+        r = await self.client.post('manage', json={'op': 'workspace', 'project': self.pid})
+        self.assertEqual(r.status_code, 401)
 
     async def test_unmarked_unauthenticated_and_wrong_passphrase(self):
         for token in ('', 'invalid'):
@@ -222,6 +261,7 @@ class VaultTests(unittest.IsolatedAsyncioTestCase):
         async with self.state.slot:
             await self.op('run',item=key)
             self.assertIn(key,self.v.jobs)
+            self.assertTrue((await self.op('workspace'))['schedules'][0]['running'])
             await self.op('pause',item=key)
         self.assertFalse(self.v.jobs)
         self.assertFalse(self.calls)

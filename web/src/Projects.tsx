@@ -8,8 +8,16 @@ import { ReviewActions, SavedActions, type Review } from './Commitments'
 import type { ActionItem } from './ActionItems'
 import './projects.css'
 
+export type WorkspaceTarget = {
+  project:string
+  item?:string
+  schedule?:string
+  add?:'file'|'schedule'
+}
+
 type Props = {
   initial:'library'|'schedule'|'save'
+  workspaceTarget?:WorkspaceTarget
   chatText:string
   chatName:string
   chatScope?:ChatScope
@@ -92,7 +100,7 @@ function ScheduleForm({save,busy}:{save:(v:object)=>void;busy:boolean}) {
   const [due,setDue]=useState(nextHour)
   const [repeat,setRepeat]=useState('once')
   return <form className="vaultForm" onSubmit={e=>{e.preventDefault();save({name,text,kind,repeat,due:new Date(due).getTime()/1000})}}>
-    <div className="pair"><label>Task name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/></label>
+    <div className="pair"><label>Task name<input autoFocus value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/></label>
       <label>Task type<select value={kind} onChange={e=>setKind(e.target.value as JobKind)}>
         {Object.entries(jobs).map(([v,k])=><option key={v} value={v}>{k}</option>)}</select></label></div>
     <label>{kind==='ask'?'Question for this project':kind==='reminder'?'Reminder text':'Source text for each run'}
@@ -105,8 +113,15 @@ function ScheduleForm({save,busy}:{save:(v:object)=>void;busy:boolean}) {
   </form>
 }
 
-function ScheduleRow({job,perform,insert,busy}:{job:Job;perform:(op:string)=>void;insert:(v:string)=>void;busy:boolean}) {
+function ScheduleRow({job,perform,insert,busy,reveal}:{job:Job;perform:(op:string)=>void;insert:(v:string)=>void;busy:boolean;reveal:boolean}) {
   const finished=job.completed
+  const details=useRef<HTMLDetailsElement>(null)
+  useEffect(()=>{
+    if (!reveal || !details.current) return
+    details.current.open=true
+    details.current.querySelector('summary')?.focus()
+    details.current.scrollIntoView({block:'center'})
+  },[reveal])
   return <div className="vaultJob">
     <div className="vaultLine"><ClockIcon size={18}/><b>{job.name}</b>
       <button className="link" disabled={busy || job.running} onClick={()=>perform(job.failure?'retry':'run')}>{job.failure?'Retry':'Run now'}</button>
@@ -117,7 +132,7 @@ function ScheduleRow({job,perform,insert,busy}:{job:Job;perform:(op:string)=>voi
     </div>
     <small>{jobs[job.kind as JobKind]} · {job.running?'Running…':job.failure&&!job.enabled?'Needs attention':finished?'Completed':job.enabled?date(job.due)+' · '+job.repeat:'Paused'}</small>
     {job.failure && !job.running && <p role="alert">Last attempt failed{job.failed_at?' · '+date(job.failed_at):''}. {job.failure}</p>}
-    <details><summary>Task and results ({job.results.length})</summary><p>{job.text}</p>
+    <details ref={details}><summary>Task and results ({job.results.length})</summary><p>{job.text}</p>
       {job.results.map(a=><Result key={a.id} a={a} insert={insert}/>)}</details>
   </div>
 }
@@ -148,12 +163,13 @@ function SnapshotForm({project,chatText,chatName,chatScope,busy,cancel,save}:Pic
   </form>
 }
 
-export function ProjectsPanel({initial,chatText,chatName,chatScope,review,onDraft,insert,attach,chooseChat}:Props) {
+export function ProjectsPanel({initial,chatText,chatName,chatScope,review,onDraft,insert,attach,chooseChat,workspaceTarget}:Props) {
   const [data,setData]=useState<Snapshot>()
   const [exists,setExists]=useState<boolean>()
-  const [id,setId]=useState(review?.project||chatScope?.id||selected)
+  const [target,setTarget]=useState(()=>!review && initial!=='save' && hasSession() ? workspaceTarget : undefined)
+  const [id,setId]=useState(review?.project||target?.project||chatScope?.id||selected)
   const [staging,setStaging]=useState(!!review)
-  const [tab,setTab]=useState<Tab>(review?'actions':initial==='schedule'?'schedule':'library')
+  const [tab,setTab]=useState<Tab>(review?'actions':initial==='schedule'||target?.schedule||target?.add==='schedule'?'schedule':'library')
   const [form,setForm]=useState<''|'note'|'name'|'schedule'|'save'>(initial==='save'?'save':'')
   const [newProject,setNewProject]=useState(false)
   const [label,setLabel]=useState('')
@@ -193,7 +209,7 @@ export function ProjectsPanel({initial,chatText,chatName,chatScope,review,onDraf
     }
     function wipe(){
       pending.current?.abort()
-      reset();setStaging(false);setData(undefined);setExists(true);setId('');selected='';setMemory(true)
+      reset();setTarget(undefined);setStaging(false);setData(undefined);setExists(true);setId('');selected='';setMemory(true)
     }
     window.addEventListener('fold-vault-lock',wipe)
     void init()
@@ -274,6 +290,24 @@ export function ProjectsPanel({initial,chatText,chatName,chatScope,review,onDraf
     try {setView(await command<Entry & {text:string}>({op:'read',project:pid,item}))}
     catch(e){fail(e)}finally{setProgress('')}
   }
+  // Resolve the workspace link once, against fresh metadata. Never open a
+  // detail or start a form on the fallback project after a deletion.
+  useEffect(()=>{
+    if (!data || !target) return
+    setTarget(undefined)
+    if (!project || target.project!==project.id) {
+      setError('That project is no longer available.')
+    } else if (target.item) {
+      const item=project.items.find(row=>row.id===target.item && row.kind!=='memory')
+      if (!item) setError('That item is no longer available.')
+      else if (item.requires_memory && !memory) setError('Enable personal memory to open this saved chat from the workspace.')
+      else void read(item.id)
+    } else if (target.schedule && !project.schedules.some(job=>job.id===target.schedule)) {
+      setError('That task is no longer available.')
+    } else if (target.add==='schedule') {
+      setForm('schedule')
+    }
+  },[data,target,project,memory])
   const alert=error && <p role="alert">{error}</p>
   if (!data) return <div className="vault">{alert}{exists===undefined ? !error && <p>Opening projects…</p>:
     <LockForm exists={exists} onOpen={s=>{setData(s);setError('')}}/>}</div>
@@ -286,8 +320,8 @@ export function ProjectsPanel({initial,chatText,chatName,chatScope,review,onDraf
   const openActions=project?.commitments?.filter(item=>!item.completed).length||0
   const failures=project?.schedules.filter(job=>job.failure).length||0
   const latestRun=project?.schedules.flatMap(job=>job.results).sort((a,b)=>b.created-a.created)[0]
-  const onlyReferences=project?.items.every(item=>item.kind==='memory'&&item.memory_type==='reference')
-  const needsMemory=project?.items.every(item=>item.kind==='memory'||item.requires_memory)
+  const onlyReferences=!!project?.items.length && project.items.every(item=>item.kind==='memory'&&item.memory_type==='reference')
+  const needsMemory=!!project?.items.length && project.items.every(item=>item.kind==='memory'||item.requires_memory)
   return <div className="vault">
     <div className="vaultLine">
       {project?<select aria-label="Choose project" disabled={busy} value={pid} onChange={e=>{
@@ -357,21 +391,23 @@ export function ProjectsPanel({initial,chatText,chatName,chatScope,review,onDraf
             {failures>0 && <button className="link risk" onClick={()=>setTab('schedule')}>Failed runs · {failures}</button>}
             {latestRun && <button className="link" onClick={()=>setTab('schedule')}>Latest result · {date(latestRun.created)}</button>}
           </div>}
-          {chooseChat && project.items.length>0 && <div className="vaultChat">
+          {chooseChat && <div className="vaultChat">
             <button className="link" disabled={busy || onlyReferences || (!memory && needsMemory)}
               onClick={()=>chooseChat({id:project.id,name:project.name,memory})}>
               <ChatCircleIcon size={18}/>Use project in chat<ArrowRightIcon size={15}/>
             </button>
             <label>Personal memory<button type="button" className="switch" role="switch" aria-label="Personal memory"
               aria-checked={memory} onClick={()=>setMemory(!memory)}><span/></button></label>
-            <small>{onlyReferences ? 'Use Find passages in Ask project for reference notes. Add a file or another memory type to use chat.'
+            <small>{!project.items.length ? 'Start a chat now or add files and notes for Fold to use.'
+              : onlyReferences ? 'Use Find passages in Ask project for reference notes. Add a file or another memory type to use chat.'
               : !memory && needsMemory
               ? 'Turn on memory or add files to use this project in chat.'
               : 'Fold uses relevant passages from this project. Replies stay in this tab after you lock the vault.'}</small>
           </div>}
           <div className="vaultTools"><input ref={picker} type="file" hidden multiple accept=".txt,.md,.csv,.pdf,.docx"
             onChange={e=>{void index(Array.from(e.target.files||[]));e.target.value=''}}/>
-            <button className="solid" disabled={busy} onClick={()=>picker.current?.click()}><UploadSimpleIcon/>Add files</button>
+            <button className="solid" autoFocus={target?.add==='file' && target.project===pid} disabled={busy}
+              onClick={()=>picker.current?.click()}><UploadSimpleIcon/>Add files</button>
             <button className="outline" disabled={busy} onClick={()=>setForm('note')}><NotePencilIcon size={16}/>Add memory</button>
             {chatText && <button className="outline" disabled={busy} onClick={()=>setForm('save')}>Save chat</button>}
           </div>
@@ -409,6 +445,7 @@ export function ProjectsPanel({initial,chatText,chatName,chatScope,review,onDraf
           {form==='schedule'?'Cancel':<><PlusIcon/>New task</>}</button></div>
       {form==='schedule' && <ScheduleForm save={values=>void act('schedule',values)} busy={busy}/>}
       {project.schedules.map(job=><ScheduleRow key={job.id} job={job} insert={insert} busy={busy}
+        reveal={target?.project===project.id && target.schedule===job.id}
         perform={op=>op==='unschedule'?confirmRemoval(op,job.id):void act(op,{item:job.id})}/>)}
       <div className="vaultBackground"><label><input type="checkbox" checked={data.background} disabled={busy}
         onChange={e=>void act('background',{enabled:e.target.checked})}/> Keep vault unlocked for background tasks</label>

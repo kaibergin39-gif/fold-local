@@ -1,6 +1,6 @@
 # Voice and meeting transcripts
 
-Open **Voice** in the sidebar or choose the microphone in the composer. If Fold reports that the model is missing, run [Install Voice.command](../Install%20Voice.command) once after [Setup.command](../Setup.command), then reopen the panel. The installer uses the network for about 200 MB of models and software.
+Open **Library → Voice** in the sidebar or choose the microphone in the composer. If Fold reports that the model is missing, run [Install Voice.command](../Install%20Voice.command) once after [Setup.command](../Setup.command), then reopen the panel. The installer uses the network for about 200 MB of models and software.
 
 ## Dictate a message
 

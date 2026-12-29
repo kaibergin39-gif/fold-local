@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test'
+import { fromLibrary } from './navigation'
 
 const record={title:'Synthetic library record',year:'2025',venue:'Journal',authors:'Example',key:'ABCD1234',
   doi:'10.1234/EXAMPLE',updates:false}
@@ -32,7 +33,7 @@ test('library search and Crossref review are separate, explicit actions',async (
   })
   await page.goto('/')
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
-  await page.getByRole('button',{name:/^Connectors/}).first().click()
+  await fromLibrary(page,'Connectors')
   await button('Apps').click()
   await button('Research library').click()
   await page.getByLabel('Zotero search').fill('Synthetic library')

@@ -2,6 +2,7 @@ import {expect, test, type Request} from '@playwright/test'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import type {ProjectContext} from '../src/client'
+import { fromLibrary, recentChats } from './navigation'
 
 type Matches = ProjectContext['matches']
 const file:Matches[number] = {kind:'file', name:'Benefits.txt', section:2, excerpt:'Staff receive 22 days of annual leave.', match:'semantic'}
@@ -125,6 +126,11 @@ test('main chat keeps local sources and history within the selected project and 
     await expect(button('Orion')).toBeDisabled()
     await button('Close project picker').click()
     await expect(project).toContainText('Memory off')
+    await button('Back to workspace').click()
+    await expect(project).toContainText('Atlas')
+    await expect(project).toContainText('Memory off')
+    await expect(page.getByRole('tabpanel')).not.toContainText('Hello')
+    await (await recentChats(page)).getByText('Hello',{exact:true}).click()
     const filesOnly=await send('Private leave dates?',{id:atlas,memory:false},[file])
     expect(filesOnly.messages).toEqual([{role:'user',text:'Private leave dates?'}])
     await button('Save chat to a project').click()
@@ -180,7 +186,7 @@ test('main chat keeps local sources and history within the selected project and 
     expect(refreshed.messages).toEqual([{role:'user',text:'Private question after an edit.'}])
     // Extraction must not receive the project, a session header or earlier turns.
     // Its result still belongs to the project when saving history or locking.
-    await button('Prompt library').click()
+    await fromLibrary(page,'Prompt library')
     await panel.getByRole('button',{name:/Action items/}).click()
     const extracted=await send('Meeting marker X7. Pat will book a room.')
     expect(extracted.mode).toBe('actions')

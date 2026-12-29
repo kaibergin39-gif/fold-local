@@ -27,10 +27,12 @@ export function PublicRequests({requests}:{requests:RequestScope[]}) {
     <div>{r.query}</div>
   </li>)}</ul>
 }
-function JobRow({job,act,busy}:{job:Job}&Actions) {
+function JobRow({job,act,busy,highlight}:{job:Job;highlight:boolean}&Actions) {
+  const row=useRef<HTMLDivElement>(null)
+  useEffect(()=>{if(highlight)row.current?.scrollIntoView({block:'nearest'})},[highlight])
   const [confirm,setConfirm]=useState<'pause'|'remove'>()
   const status=job.running?'Running':job.waiting?'Needs you':job.completed?'Finished':job.enabled?'Scheduled':'Paused'
-  return <div className="ibJob">
+  return <div ref={row} className="ibJob" aria-current={highlight||undefined}>
     <div className="ibRow"><strong>{job.name}</strong><span className={'ibTag'+(job.waiting?' wait':'')}>{status}</span></div>
     <p>{({daily:'Daily',weekly:'Weekly',once:'Once'})[job.repeat]} · {stamp(job.due)}
       {job.project && ' · '+job.project+(job.memory?' with memory':'')}</p>
@@ -107,13 +109,13 @@ function Content({item,act,busy,drafts}:{item:Detail;drafts:Map<string,string>}&
   </>
 }
 
-function Mail() {
+function Mail({schedule}:{schedule?:string}) {
   const [data,setData]=useState<Mailbox>()
   // Review edits stay in this dialog only, and cannot apply to a new approval.
   const drafts=useRef(new Map<string,string>())
   const [detail,setDetail]=useState<Detail>()
   const [selected,select]=useState('')
-  const [schedules,setSchedules]=useState(false)
+  const [schedules,setSchedules]=useState(!!schedule)
   const [query,setQuery]=useState('')
   const [filter,setFilter]=useState<Filter>('All')
   const [error,setError]=useState('')
@@ -187,7 +189,7 @@ function Mail() {
         <p>Applies to all Fold schedules until you lock the vault or quit Fold. Otherwise the vault locks after 30 minutes of inactivity. Leave Fold running on an awake Mac.</p>
       </div>
       {!data.jobs.length && <p>Use Schedule in Agent mode to run a workflow now or later.</p>}
-      {data.jobs.map(job=><JobRow key={job.id} {...{job,act,busy}}/>)}
+      {data.jobs.map(job=><JobRow key={job.id} highlight={schedule===job.id} {...{job,act,busy}}/>)}
     </div>:<div className={'ibSplit'+(item?' ibSelected':'')}>
       <div className="ibList">
         <label className="ibSearch"><MagnifyingGlassIcon size={17}/><input aria-label="Search Inbox" type="search" spellCheck={false} autoCorrect="off" autoComplete="off" maxLength={200}
@@ -215,7 +217,7 @@ function Mail() {
   </div>
 }
 
-export default function AgentInbox() {
+export default function AgentInbox({schedule}:{schedule?:string}) {
   const [open,setOpen]=useState(hasSession)
   const [exists,setExists]=useState<boolean>()
   const [error,setError]=useState('')
@@ -226,7 +228,7 @@ export default function AgentInbox() {
       .catch(()=>{if (!controller.signal.aborted) setError('Could not reach your vault. Check that Fold is running.')})
     return ()=>controller.abort()
   },[open])
-  if (open) return <Mail/>
+  if (open) return <Mail schedule={schedule}/>
   return <div className="vault">
     <p>Agent Inbox keeps background runs, approvals and schedules in your encrypted project vault.</p>
     {exists===undefined?<p>{error||'Checking vault…'}</p>:<LockForm exists={exists} onOpen={()=>setOpen(true)}/>}

@@ -25,7 +25,7 @@ class Unlock(Record):
 
 
 class Command(Record):
-    op: Literal["list", "choices", "lock", "new", "rename", "delete", "read", "add", "edit", "remove", "forget",
+    op: Literal["list", "choices", "workspace", "lock", "new", "rename", "delete", "read", "add", "edit", "remove", "forget",
                 "search", "ask", "schedule", "run", "retry", "pause", "resume", "unschedule", "background",
                 "commitments", "change_action", "remove_action", "remind"]
     project: str = Field(default="", max_length=32)
@@ -52,12 +52,15 @@ async def parse(request, cls, limit):
         raise HTTPException(422, "Check the fields and try again.") from None
 
 
+def item_info(d: Document):
+    return {"id": d.id, "name": d.name, "kind": d.kind, "added": d.added,
+            "requires_memory": d.requires_memory, "size": len(d.text)}
+
+
 def snapshot(v: Vault):
     return {"background": v.background, "projects": [
         {"id": p.id, "name": p.name, "answers": p.answers, "commitments": p.commitments,
-         "items": [{"id": d.id, "name": d.name, "kind": d.kind, "added": d.added,
-                    "memory_type": d.memory_type, "requires_memory": d.requires_memory,
-                    "size": len(d.text)} for d in p.items],
+         "items": [{**item_info(d), "memory_type": d.memory_type} for d in p.items],
          "schedules": [{**s.model_dump(), "running": s.id in v.jobs} for s in p.schedules]}
         for p in v.data.projects]}
 
@@ -209,13 +212,13 @@ async def manage(request: Request):
     token = request.headers.get("x-fold-session", "")
     cmd = await parse(request, Command, 1500_000)
     op = cmd.op
-    data = v.check(token, touch=op not in ("list", "choices"))
+    data = v.check(token, touch=op not in ("list", "choices", "workspace"))
     if op == "lock":
         v.lock()
         return {"locked": True}
     if op == "choices":
         return {"semantic": embeddings.installed(), "projects": [
-            {"id": p.id, "name": p.name,
+            {"id": p.id, "name": p.name, **({"empty": True} if not p.items else {}),
              "files": sum(d.kind != "memory" and not d.requires_memory for d in p.items),
              "memories": sum((d.kind == "memory" and d.memory_type != "reference") or d.requires_memory
                              for d in p.items)} for p in data.projects]}
@@ -233,6 +236,16 @@ async def manage(request: Request):
 
     pid = cmd.project
     project = find(data.projects, pid)
+    if op == "workspace":
+        # The chat home page needs labels and status only, even when jobs have results.
+        return {
+            "id": pid,
+            "items": [item_info(d) for d in project.items if d.kind in ("file", "chat")],
+            "schedules": [{"id": s.id, "name": s.name, "due": s.due, "enabled": s.enabled,
+                           "completed": s.completed, "running": s.id in v.jobs} for s in project.schedules],
+            "agents": [{"id": a.id, "name": a.name, "enabled": a.enabled}
+                       for a in data.agent_schedules if a.project == pid],
+        }
     if op == "read":
         return find(project.items, cmd.item)
     if op in ("search", "ask"):

@@ -1,6 +1,7 @@
 import {expect, test} from '@playwright/test'
 import {execFileSync} from 'node:child_process'
 import {readFile} from 'node:fs/promises'
+import { fromLibrary } from './navigation'
 
 // The browser uses a generated file. No microphone, external request or user vault.
 test('recording to checked follow-up on Whisper and Neutrino',async ({page},info)=>{
@@ -16,13 +17,13 @@ test('recording to checked follow-up on Whisper and Neutrino',async ({page},info
   })
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
   await page.goto('/')
-  await button('Voice').click()
+  await fromLibrary(page,'Voice')
   await page.getByLabel('Audio file').setInputFiles(file)
   await expect(page.getByText('Transcript ready',{exact:true})).toBeVisible({timeout:60000})
   const transcript=await page.getByLabel('Transcript',{exact:true}).inputValue()
   expect(transcript).toMatch(/Alex.*budget.*Tuesday/s)
   await button('Insert in chat').click()
-  await button('Workflows').click()
+  await fromLibrary(page,'Workflows')
   await expect(page.getByRole('dialog').getByRole('textbox')).toHaveValue(transcript.trim())
   await button('Run workflow').click()
   await expect(page.getByRole('dialog').getByText(/analyst/i).first()).toBeVisible({timeout:20000})

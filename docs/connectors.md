@@ -1,6 +1,6 @@
 # Connectors
 
-Fold bundles 13 read-only MCP tools on three local servers. Open **Connectors** in the sidebar, or use **Tools** in the chat composer. No separate MCP installation is required.
+Fold bundles 13 read-only MCP tools on three local servers. Open **Library → Connectors** in the sidebar or **+ → Local tools** in the chat composer. No separate MCP installation is required.
 
 ## Try it in chat
 
@@ -8,7 +8,7 @@ Fold bundles 13 read-only MCP tools on three local servers. Open **Connectors** 
 2. Check the dates, select **Review inputs**, then **Allow once**. The conversation shows 23 weekdays and 31 calendar days. Weekends are excluded and public holidays count as weekdays.
 3. Ask a follow-up. The local model can use the displayed result as reference material. The tool does not give the model access to the underlying files.
 
-Fold matches common short tasks locally when you submit them. If a suggestion misses your intent, use **Send as a normal chat instead**. For other tasks, open **Tools**, describe what you want, and select **Suggest tool**. Ambiguous requests can use the local Pydantic AI agent. The suggestion step only receives the task description. It cannot grant permissions or call a tool.
+Fold matches common short tasks locally when you submit them. If a suggestion misses your intent, use **Send as a normal chat instead**. For other tasks, open **+ → Local tools**, describe what you want, and select **Suggest tool**. Ambiguous requests can use the local Pydantic AI agent. The suggestion step only receives the task description. It cannot grant permissions or call a tool.
 
 ## Local tools
 
@@ -36,7 +36,7 @@ Fold matches common short tasks locally when you submit them. If a suggestion mi
 
 ## Combine results
 
-Open **Connectors → Workflows**. Each step has its own file selection and approval. The first result stays in the dialog while you check the second. Closing the dialog discards the working copy.
+Open **Library → Connectors → Workflows**. Each step has its own file selection and approval. The first result stays in the dialog while you check the second. Closing the dialog discards the working copy.
 
 - **Review a supplier change** combines a price comparison with changed agreement text.
 - **Prepare a project reply** combines a saved email with evidence from selected files.

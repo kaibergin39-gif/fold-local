@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { fromLibrary } from './navigation'
 
 test('local Neutrino researches a public comparison and exports its sources', async ({page}) => {
   test.skip(process.env.FOLD_TEST_RESEARCH !== '1', 'Uses the real model and public internet')
@@ -11,7 +12,7 @@ test('local Neutrino researches a public comparison and exports its sources', as
     if (!req.url().startsWith('http://127.0.0.1:8765/')) remote.push(req.url())
   })
   await page.goto('/')
-  await button('Research').click()
+  await fromLibrary(page,'Research')
   await page.getByRole('textbox',{name:'Research topic'}).fill(topic)
   await button('Decrease page reads').click()
   await expect(button('Approve & start')).toBeEnabled()
@@ -74,7 +75,7 @@ test('Deep Research streams a long comparison and exports its cited sections', a
     if (req.url().endsWith('/api/research')) jobs.push(req.postDataJSON())
   })
   await page.goto('/')
-  await button('Research').click()
+  await fromLibrary(page,'Research')
   await button('Deep Research').click()
   await page.getByRole('textbox',{name:'Research topic'}).fill(topic)
   await expect(button('Approve & start')).toBeEnabled()

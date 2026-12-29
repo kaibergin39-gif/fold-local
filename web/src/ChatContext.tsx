@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRightIcon, CaretDownIcon, CheckIcon, FolderIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowRightIcon, CaretDownIcon, CheckIcon, FolderIcon, LockSimpleIcon, XIcon } from '@phosphor-icons/react'
 import { command, hasSession, type ChatScope, type ProjectChoices } from './projectApi'
 import './chatContext.css'
 
@@ -8,9 +8,10 @@ type Props = {
   onChange: (scope?:ChatScope)=>void
   openProjects: ()=>void
   disabled: boolean
+  heading?: { files?:number }
 }
 
-export function ChatContextPicker({value, onChange, openProjects, disabled}:Props) {
+export function ChatContextPicker({value, onChange, openProjects, disabled,heading}:Props) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -87,8 +88,16 @@ export function ChatContextPicker({value, onChange, openProjects, disabled}:Prop
     }
   },[open,disabled])
 
-  return <div className={'contextPicker'+(value?' connected':'')}>
-    <button className={value?'contextActive':'tool'} type="button" ref={trigger} aria-label="Project"
+  const files=heading?.files
+  return <div className={'contextPicker'+(heading?' workspacePicker':value?' connected':'')}>
+    {heading ? <h1><button ref={trigger} type="button" aria-label="Project" aria-expanded={open}
+      aria-controls={open?id:undefined} disabled={disabled} aria-haspopup="dialog" aria-describedby={id+'-summary'}
+      title={value ? value.name+' · Change project or personal memory':'Choose a project'} onClick={toggle}>
+      <span className="workspaceName"><span className="truncate">{value?.name||'My workspace'}</span><CaretDownIcon size={17} weight="bold"/></span>
+      <span className="workspaceSummary" id={id+'-summary'}><LockSimpleIcon size={14}/>
+        {value ? (files===undefined?'':files+(files===1?' file':' files')+' · ')+'Memory '+(memory?'on':'off') : 'This tab · Choose a project'}
+      </span>
+    </button></h1> : <button className={value?'contextActive':'tool'} type="button" ref={trigger} aria-label="Project"
       disabled={disabled} aria-haspopup="dialog" aria-expanded={open} aria-controls={open?id:undefined}
       aria-describedby={value?id+'-label':undefined}
       title={value ? value.name+' · Change project or personal memory' : 'Use a private project in this chat'}
@@ -96,7 +105,7 @@ export function ChatContextPicker({value, onChange, openProjects, disabled}:Prop
       <FolderIcon weight={value?'fill':'regular'} size={value?16:19}/>
       {value ? <><span className="truncate" id={id+'-label'}>{value.name}</span>
         <span className="contextMemory">Memory {memory?'on':'off'}</span><CaretDownIcon size={13}/></> : 'Project'}
-    </button>
+    </button>}
     {value && <button className="contextClear" aria-label="Remove project" title="Remove project from this chat"
       disabled={disabled} type="button" onClick={()=>{setOpen(false);onChange()}}><XIcon size={14}/></button>}
     {open && <div ref={menu} className="projectPopover" role="dialog" aria-label="Project context" id={id}>
@@ -110,7 +119,7 @@ export function ChatContextPicker({value, onChange, openProjects, disabled}:Prop
           <div className="contextOptions">
             {choices.projects.map(p=>{
               const active=p.id===value?.id
-              const empty=p.files===0 && (p.memories===0 || !memory)
+              const empty=!p.empty && p.files===0 && (p.memories===0 || !memory)
               const counts=p.files+' '+(p.files===1?'file':'files')+' · '+p.memories+' '+(p.memories===1?'memory':'memories')
               return <button type="button" key={p.id} aria-label={p.name} aria-pressed={active} disabled={disabled||empty}
                 onClick={()=>{setOpen(false);trigger.current?.focus();onChange({id:p.id,name:p.name,memory})}}>

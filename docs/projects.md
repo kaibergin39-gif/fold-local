@@ -14,14 +14,22 @@ Use the folder icon to create another project. The project selector switches the
 
 ## Use a project in chat
 
-1. Choose **Project** beside **Think**. If the vault is locked, unlock it, select a library and choose **Use project in chat**. The project name and memory setting appear above the composer. You can also start in the project library.
+1. Click **My workspace** on the home screen or **Project** in a chat. If the vault is locked, unlock it, select a project and choose **Use project in chat**. The project name and memory setting appear together.
 2. Try “When do we need to reserve the lift?” with the office move example. Then try “Draft a reminder for the person responsible.” Fold searches the selected project again for each turn. Click a numbered citation or expand **local passages** to inspect the exact text. A draft can reflect a writing preference without including a citation in the message itself.
 3. Choose the project name to switch projects or turn **Personal memory** off. Memory starts enabled when you choose a project. With memory off, chat excludes notes and snapshots marked **Memory required** before ranking. Older snapshots have no memory label. A saved chat or file may itself contain information you copied from a memory.
-4. Choose **Remove project** or **New chat** for ordinary chat. Choosing Web, a page, Research, image generation or action extraction skips automatic project context for that task. Returning to local chat restores the selection. Previous private replies only enter a prompt when both the project and memory setting match.
+4. **Back to workspace** keeps the project selected. For ordinary chat, choose **Remove project** or **New chat**. Choosing Web, a page, Research, image generation or action extraction skips automatic project context for that task. Returning to local chat restores the selection. Previous private replies only enter a prompt when both the project and memory setting match.
 
 Memories are notes you save explicitly within a project. Fold never automatically saves a chat as a memory. Edit or remove a note in **Projects → Library**. Locking the vault clears project selections and source cards. Existing questions and answers stay visible in the tab until cleared. Reopening the vault does not reattach those turns.
 
 [Choose a project and memory setting](previews/project-chooser.png) · [See a file and a personal memory used together](previews/project-chat.png)
+
+### Return to project work
+
+See Workspace on [desktop](previews/workspace.png), on [mobile](previews/mobile.png) or in [dark mode](previews/dark.png).
+
+On the home screen, **Chats** lists conversations for the selected project. Entries marked **Saved** open a snapshot in the project library. **Files** opens saved documents, and **Workflows** lists scheduled tasks and agent schedules. The **+** beside the tabs starts a project chat, adds files or opens a new task, depending on the selected tab.
+
+Without a project, **Files** takes you back to the chat where you attached each document. Open **Chats** in the sidebar to see conversations across this browser tab.
 
 ### Choose a memory type
 
@@ -35,7 +43,7 @@ The snapshot title and messages come from the selected project and memory settin
 
 ### Review a meeting
 
-1. Choose **Try a meeting** and press **Return**, or use **Action items** with your own notes. **Voice → Find actions** opens an editable draft with the transcript or selection.
+1. In the message box, choose **+ → Try a meeting** and press **Return**, or use **+ → Action items** with your own notes. **Library → Voice → Find actions** opens an editable draft with the transcript or selection.
 2. Use **Review & save tasks** to check quotes, edit owners and due dates, and deselect unwanted rows. Choose the destination, then **Save selected actions**. The encrypted project keeps the approved fields, source label, revision and available quotes. Reviewers can change the task without changing the quote.
 3. Reopen **Projects → Actions** to complete or edit tasks and set reminders. Completing an action cancels its pending reminder. Deleting an action also removes its linked reminders.
 4. **Draft follow-up** opens a separate draft from the open actions. The original transcript and source appendix stay out. Nothing is sent. Check the recipient, wording and dates before choosing **Copy email**. Return inserts a line break. Use the arrow or ⌘Return to submit a revision request to Fold.
@@ -46,7 +54,7 @@ Fold keeps your selected text in one encrypted archive at `~/Library/Application
 
 - A separate `projects.fold.vectors/` directory beside the archive caches encrypted embeddings. It contains one opaque file per indexed item. File count, sizes and modification times are visible. Back up the archive alone. The cache can be deleted while Fold is stopped and will be regenerated when needed.
 - Ordinary chats, bookmarks, drafts and image results stay in the tab. To keep a conversation, select **Save chat to a project** in the header or **Projects → Save chat**. Review and edit the snapshot. It includes prompts, text answers and source links. It can contain private text quoted from attachments. Original attachments, images and recordings are excluded.
-- To update a memory, open it in **Library** and choose **Edit memory**. Removing or editing a source clears saved answers that included its passages. Separately saved snapshots, manually copied task inputs, exports and backups are independent copies.
+- To update a memory, open it in **Projects → Library** and choose **Edit memory**. Removing or editing a source clears saved answers that included its passages. Separately saved snapshots, manually copied task inputs, exports and backups are independent copies.
 - Project answers and task results are saved automatically. Each project keeps up to 30 answers. Each task keeps the latest five results. Limits are 50 projects, 200 library items and 20 schedules per project. The whole archive has a 32 MiB limit before encryption.
 - Click **Lock** to lock all project sessions and stop scheduled work. The server expires each tab's project access after 30 minutes without project activity. Closing the tab forgets its access token. A separate unlocked tab may still have access. Text copied into chat, downloads and clipboard contents remain available independently. Clear the chat session or stop Fold when done.
 - The archive uses the [cryptography library’s Argon2id implementation](https://cryptography.io/en/latest/hazmat/primitives/key-derivation-functions/) with 64 MiB, three iterations, four lanes and a random 16-byte salt. Fold uses [AES-256-GCM](https://cryptography.io/en/latest/hazmat/primitives/aead/) with a fresh 12-byte nonce per write. Encrypted updates replace the file atomically. Fold stores no passphrase on disk. While unlocked, the app holds plaintext and a working key in memory. The vault does not protect against a compromised Mac, browser extensions or copies outside Fold.
@@ -65,7 +73,7 @@ The encoder is optimized for English. For other languages or unusual names, try 
 
 ## Schedule an offline task
 
-Open **Schedules**, choose a project and select **New task**. Enter the local start time and choose once, daily or weekly. The options are:
+Open **Library → Schedules**, choose a project and select **New task**. Enter the local start time and choose once, daily or weekly.
 
 | Task | Input and result |
 | --- | --- |

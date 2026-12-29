@@ -1,8 +1,8 @@
 # Skills
 
-Open **Skills** in the sidebar, select up to three skills and choose **Save defaults**. The chips above the message show what will apply to each local reply. New chats and existing chats that follow your defaults use this selection. To turn defaults off, deselect all the skills in the sidebar and save.
+Open **Library → Skills** in the sidebar, select up to three skills and choose **Save defaults**. The message box shows active skills by name. Saving defaults updates this chat, new local chats and existing chats that follow your defaults. To turn defaults off, deselect all the skills in **Library → Skills** and save.
 
-For a different selection in one chat, open **Skills** beside **Attach** and choose **Attach skills**. Click the × on a chip to turn it off for this chat. The chat keeps its own selection, even if you remove every skill. Choose **Use defaults** in the composer’s Skills panel to follow your defaults again. Saving defaults from the sidebar also applies them to the current chat.
+For a different selection in one chat, click **Skills** in the message box. If one skill is active, click its name instead. Choose your skills, then **Attach skills**. Click **×** beside a skill to turn it off here. The chat keeps its own selection, even if you remove every skill. Reopen the panel and choose **Use defaults** to follow your defaults again.
 
 Fold includes 15 [Superpowers guides](superpowers/README.md) adapted for local chat. Select a name to preview the exact instructions. Try one of these prompts.
 
@@ -17,7 +17,7 @@ Fold includes 15 [Superpowers guides](superpowers/README.md) adapted for local c
 
 Choose **Skills → Import skill** for a UTF-8 `.md` or `.txt` file. You can also drop `SKILL.md` or a file ending in `.skill.md` onto the composer. Other names dropped onto the composer are treated as reference documents. You can use a document and a skill together.
 
-Review the instructions, choose **Select skill**, then **Attach skills** in the composer or **Save defaults** in the sidebar. For a first example, import [weekly-update.skill.md](weekly-update.skill.md) and try “The team shipped search. The export is waiting on sample data. Mina will request it on Friday.”
+Review the instructions, choose **Select skill**, then **Attach skills** in the composer or **Save defaults** in **Library → Skills**. For a first example, import [weekly-update.skill.md](weekly-update.skill.md) and try “The team shipped search. The export is waiting on sample data. Mina will request it on Friday.”
 
 The file may contain plain instructions. Markdown may start with a YAML header containing a name and description. Other metadata is ignored. Files can be up to 32 KiB. Combined instructions can use up to 24 KiB and count against the model’s context. Use short, compatible instructions for best results.
 

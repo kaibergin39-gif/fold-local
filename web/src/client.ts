@@ -60,6 +60,8 @@ export type Turn = {
   usage?: Budget
 }
 export type Chat = {
+  updated?:number
+  privateDraft?:boolean
   manualDraft?:boolean
   project?: ChatScope
   skills?: Skill[]
@@ -77,6 +79,11 @@ export function newChat(): Chat {
 
 export function title(chat: Chat) {
   const first = chat.turns[0]
+  if (!first && chat.privateDraft) return 'Draft · Private'
+  if (!first && !chat.draftLabel) {
+    const draft=(chat.draft||chat.imageDraft||chat.webDraft||chat.file?.name||'').trim().split('\n')[0]
+    if(draft) return 'Draft · '+draft.slice(0,72)
+  }
   if (!first && chat.draftLabel) return chat.draftLabel
   if (!first && chat.skills?.length) return 'Draft · '+chat.skills[0].name
   return (first?.web?.value || first?.prompt)?.split('\n')[0].slice(0, 80) || 'New chat'

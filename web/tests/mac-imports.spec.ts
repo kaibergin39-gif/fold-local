@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { fromLibrary } from './navigation'
 
 // All EventKit requests terminate at Playwright. No valid import ticket is ever created.
 async function open(page:Page) {
@@ -18,8 +19,7 @@ async function open(page:Page) {
   })
   const button = (name:string)=>page.getByRole('button',{name,exact:true})
   await page.goto('/')
-  if (await button('Open sidebar').isVisible()) await button('Open sidebar').click()
-  await page.getByRole('button',{name:/^Connectors/}).first().click()
+  await fromLibrary(page,'Connectors')
   await button('Apps').click()
   await page.getByRole('button',{name:/^Mac apps/i}).click()
   return {button,calls}

@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test'
+import { fromLibrary } from './navigation'
 
 test('GitHub brief previews exact searches, asks once, and inserts an editable draft', async ({page}) => {
   const button = (name:string) => page.getByRole('button',{name,exact:true})
@@ -29,7 +30,7 @@ test('GitHub brief previews exact searches, asks once, and inserts an editable d
     }})
   })
   await page.goto('/')
-  await page.getByRole('button',{name:/^Connectors/}).first().click()
+  await fromLibrary(page,'Connectors')
   await page.setViewportSize({width:375,height:720})
   await button('Apps').click()
   await button('GitHub').click()

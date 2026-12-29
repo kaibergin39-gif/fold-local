@@ -1,6 +1,6 @@
 # How Fold checks its work
 
-The fastest way to try the full loop is **Try a meeting → Send → Review & save tasks**. Check the names and dates against the source, then save the rows you want. In **Projects → Actions**, mark one complete and choose **Draft follow-up**. The resulting email should mention only the open work. You can edit or copy it locally.
+In the message box, choose **+ → Try a meeting → Send → Review & save tasks**. Check the names and dates against the source, then save the rows you want. In **Projects → Actions**, mark one complete and choose **Draft follow-up**. The resulting email should mention only the open work. You can edit or copy it locally.
 
 ## What to check before trusting an answer
 
@@ -83,7 +83,7 @@ In one consecutive run on a 16 GB M4 with Neutrino-2, all three topics produced 
 
 ## Deep Research
 
-Open **Research → Deep Research**, enter a public topic and review the limits before **Approve & start**. The default allows up to four searches and eight page attempts. Choose a smaller budget or adjust either limit independently. Failed reads count. Your files, project memory and chat history stay out of public searches.
+Open **+ → Research** in the message box or **Library → Research** in the sidebar. Choose **Deep Research**, enter a public topic and review the limits before **Approve & start**. The default allows up to four searches and eight page attempts. Choose a smaller budget or adjust either limit independently. Failed reads count. Your files, project memory and chat history stay out of public searches.
 
 Fold first collects evidence and assigns each source a number. The local model then writes an executive summary and outlines the report. Each section gets its own selection of passages, with a preference for new details. The final pass compares sources and identifies an open question. The writing passes cannot browse. Allow several minutes and keep the tab open.
 

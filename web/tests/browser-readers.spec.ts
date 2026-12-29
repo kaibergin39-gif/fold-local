@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { decode, encode, templates } from '../src/agentGraph'
+import { fromComposer, fromLibrary } from './navigation'
 
 const address='https://example.com/products'
 const focus='Find the warranty duration'
@@ -142,7 +143,7 @@ test('a failed text read can prefill rendering but cannot approve it',async({pag
 test('research browser choices respect page budgets and reset on reapproval',async({page})=>{
   await page.setViewportSize({width:375,height:720})
   const {calls,button,reader}=await setup(page)
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await button('Deep Research').click()
   await page.getByRole('textbox',{name:'Research topic'}).fill('Equipment warranties')
   await button('Quick').click()
@@ -226,7 +227,7 @@ test('activity search finds browser use without logging the address or goal',asy
   await button('Send message').click()
   await button('Allow once').click()
   await expect(button('Save reply')).toBeVisible()
-  await button('Activity log').click()
+  await fromLibrary(page,'Activity log')
   await page.getByLabel('Search activity').fill('agent browser')
   const dialog=page.getByRole('dialog')
   await expect(dialog).toContainText('Playwright + Agent Browser')

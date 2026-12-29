@@ -1,0 +1,205 @@
+/* Workspace keeps navigation independent of the width of the writing area. */
+.workspaceRail {
+  background:color-mix(in srgb,var(--sidebar) 74%,var(--tint)); padding:20px 0 17px;
+  flex:0 0 70px; align-items:center; gap:20px; scrollbar-width:thin;
+}
+.workspaceRail .brand { height:auto; padding:0; flex:none }
+.workspaceRail .brand img { width:37px }
+.workspaceRail nav { display:flex; flex-direction:column; gap:10px; align-items:center }
+.workspaceRail .sidebarEnd { padding:0 }
+.workspaceRail .sidebarEnd::before { display:none }
+.workspaceRail nav button,.workspaceRail nav button:not(.newChat),.workspaceRail .sidebarEnd button {
+  position:relative; justify-content:center; padding:0; width:40px; height:40px; border-radius:11px;
+  color:var(--text); gap:0;
+}
+.workspaceRail nav button.newChat { margin:2px 0 12px; color:white }
+.workspaceRail nav button svg,.workspaceRail .sidebarEnd button svg { width:21px; height:21px }
+.workspaceRail button[aria-expanded=true],.workspaceRail nav button.selected,.addTools[aria-expanded=true],.compactTool[aria-pressed=true] {
+  background:color-mix(in srgb,var(--tint) 91%,var(--accent)); color:var(--accent)
+}
+.railCount { position:absolute; top:0; right:0; background:var(--blue); color:white; min-width:16px; height:16px; line-height:16px; font-size:11px; font-weight:550; border-radius:10px }
+@media(min-width:761px){
+  .workspaceRail .brand .icon,header .openRail,.workspaceRail button>span { display:none }
+  .workspaceRail :is(nav,.sidebarEnd) button:is(:hover,:focus-visible):not([aria-expanded=true])>span {
+    display:block; position:fixed; left:63px; z-index:6; pointer-events:none; white-space:nowrap;
+    background:var(--ink); color:var(--bg); font-size:12.5px; font-weight:480; padding:7px 10px; border-radius:8px;
+  }
+  .workspaceRail .brand button { height:40px }
+  header .privacy { font-size:13.5px }
+  header .model { font-size:14px }
+}
+.workspaceMenu {
+  color:var(--text); position:fixed; z-index:8; width:min(240px,calc(100vw - 20px));
+  border:1px solid var(--border); background:var(--bg); box-shadow:0 14px 45px #162c5426,0 1px 5px #1e395b12;
+  padding:7px; border-radius:15px; max-height:calc(100dvh - 26px); overflow:auto;
+  overscroll-behavior:contain; scrollbar-width:thin;
+}
+.workspaceMenu.chatList { width:min(318px,calc(100vw - 20px)); display:flex; flex-direction:column }
+.workspaceMenu .menuCaption { font-size:12px; line-height:1.6; font-weight:540; color:var(--muted); padding:7px 11px }
+.workspaceMenu>button,.workspaceMenu .recentRow>button:first-child {
+  min-height:38px; padding:8px 11px; justify-content:flex-start; font-size:14px; font-weight:445;
+  gap:11px; width:100%; min-width:0; line-height:1.35;
+}
+.workspaceMenu>button:hover:not(:disabled),.workspaceMenu .recentRow:hover { background:var(--tint); color:var(--accent) }
+.workspaceMenu .recentRow button:first-child { flex:1 }
+.workspaceMenu .recentRow { flex-shrink:0 }
+.workspaceMenu .recentRow .remove { flex:none }
+.workspaceMenu .empty { padding:6px 11px 11px }
+.workspaceMenu .navRule { margin:6px 8px }
+.workspaceMenu button:focus-visible { outline-offset:-2px }
+.workspaceMenu button:disabled,.homeItems button:disabled { opacity:.55 }
+.workspaceMenu button[aria-pressed=true]::after {
+  content:''; margin-left:auto; background:var(--accent); height:7px; width:7px; border-radius:50%
+}
+.workspaceHome .workspace { padding-block:22px clamp(68px,16dvh,175px) }
+.workspaceHome .center { max-width:712px }
+.workspaceHome .landscape { height:min(32dvh,28vw); mask-image:linear-gradient(transparent,#000 52%) }
+.workspaceTitle { display:flex; gap:20px; align-items:center; margin-bottom:24px }
+.workspaceTitle .bird { margin:0; width:76px; flex:none }
+.workspacePicker { gap:8px }
+.webTitle { min-width:0; display:grid }
+.workspacePicker h1 { min-width:0; font-size:36px }
+.workspacePicker h1 button {
+  display:flex; align-items:flex-start; flex-direction:column; color:var(--ink); font:inherit;
+  letter-spacing:inherit; max-width:100%; line-height:1.15; gap:7px;
+}
+.workspacePicker h1 button:hover:not(:disabled) { background:none; color:var(--accent) }
+.workspaceName,.workspaceSummary { display:flex; align-items:center }
+.workspaceName { gap:12px; max-width:100% }
+.workspaceName svg { color:var(--muted) }
+.workspaceSummary { font-size:13.5px; font-weight:445; letter-spacing:-.013em; gap:6px; line-height:1.4; color:var(--muted) }
+.workspacePicker .contextClear { margin:0; border-radius:50%; width:25px; height:25px; align-self:flex-start; margin-top:9px; color:var(--muted); background:none }
+.workspacePicker .contextClear:hover:not(:disabled) { background:var(--hover) }
+.workspaceHome .composer { border-radius:23px }
+.workspaceHome textarea { min-height:62px; font-size:17px }
+.composer .addTools { width:32px; height:32px; border:1px solid var(--outline); border-radius:50%; color:var(--text); margin-inline:3px }
+.compactTool,.toolRow .contextPicker:not(.connected) .tool {
+  color:var(--text); font-size:13.5px; font-weight:475; gap:7px; height:33px; padding:0 9px;
+  min-width:0; width:auto; border-radius:9px;
+}
+.composer .inlineSkill { display:block; min-width:0; max-width:42%; flex-shrink:1 }
+.composer .inlineSkill .file { margin:0; border:none; display:flex; min-width:0; padding:0; gap:0; max-width:100%; height:33px }
+.composer .inlineSkill .file button:first-child {
+  flex:1; min-width:0; gap:7px; padding:0 2px 0 9px; font-size:13.5px; font-weight:475; height:100%
+}
+.composer .inlineSkill .file button:last-child { padding:0 7px; height:100% }
+.homeItems { margin:24px 5px 0 }
+.itemHeader,.itemHeader [role=tablist] { display:flex; align-items:center }
+.itemHeader { justify-content:space-between; margin-bottom:5px; border-bottom:1px solid var(--border) }
+.itemHeader [role=tablist] { gap:26px }
+.itemHeader [role=tab] {
+  position:relative; padding:11px 1px; border-radius:0; color:var(--muted);
+  font-size:14px; line-height:1.45; font-weight:480;
+}
+.itemHeader [role=tab]:hover:not(:disabled),.itemHeader [role=tab][aria-selected=true] { background:none; color:var(--accent) }
+.itemHeader [role=tab][aria-selected=true] { font-weight:570 }
+.itemHeader [aria-selected=true]::after { content:''; position:absolute; inset:auto 0 -1px; height:2px; background:var(--blue) }
+.itemHeader .icon { margin-right:-3px }
+.workspaceList { min-height:126px }
+.workspaceRow {
+  width:100%; justify-content:flex-start; height:42px; padding:0 6px; color:var(--text);
+  font-size:14px; font-weight:455; gap:10px;
+}
+.workspaceRow svg,.workspaceRow small { color:var(--muted) }
+.workspaceRow .truncate { flex:1; text-align:left }
+.workspaceRow small { font-size:12.5px; font-weight:405 }
+.workspaceRow svg:last-child { opacity:.62 }
+.workspaceRow:hover:not(:disabled) { background:var(--tint); color:var(--accent) }
+.workspaceRow:hover:not(:disabled) svg { opacity:1; color:var(--accent) }
+.itemsEmpty { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:14px 6px; color:var(--muted); line-height:1.5 }
+.itemsEmpty button,.showMore { color:var(--accent); font-size:13px; padding:8px }
+.workspaceList:has(.workspaceRow:nth-child(4)) {
+  background:color-mix(in srgb,var(--bg) 94%,transparent); border-radius:10px;
+}
+.ibJob[aria-current=true] { outline:2px solid var(--accent); outline-offset:-2px }
+@media(max-width:900px) and (min-width:761px) {
+  .workspaceRail { flex-basis:60px }
+}
+@media(max-width:760px) {
+  .workspaceRail { display:none }
+  .app.open .workspaceRail {
+    display:flex; padding:15px; gap:15px; align-items:stretch; box-shadow:var(--shadow);
+  }
+  .workspaceRail .brand { height:40px; justify-content:space-between }
+  .workspaceRail .brand>button:first-child { padding:5px }
+  .workspaceRail nav { gap:4px; align-items:stretch }
+  .workspaceRail nav button,.workspaceRail nav button:not(.newChat),.workspaceRail .sidebarEnd button {
+    justify-content:flex-start; width:100%; padding-inline:12px; gap:12px;
+  }
+  .railCount { position:static; margin-left:auto }
+  .workspaceTitle { gap:15px; margin-bottom:19px }
+  .workspaceTitle .bird { width:60px }
+  .workspacePicker h1 { font-size:clamp(23px,6.6vw,32px) }
+  .workspacePicker .contextClear { margin-top:3px }
+  .workspaceName { gap:8px }
+  .workspaceName svg { width:14px }
+  .workspaceSummary { font-size:13px }
+  .workspaceHome .workspace { padding-block:24px 12dvh }
+  .workspaceHome .landscape { height:min(31dvh,47vw) }
+  .workspaceHome .composer { border-radius:20px }
+  .workspaceHome textarea { font-size:16px; min-height:56px }
+  .homeItems { margin:17px 3px 0 }
+  .itemHeader [role=tablist] { gap:21px }
+  .itemHeader [role=tab] { font-size:13px }
+  .workspaceRow { font-size:13.5px; padding-inline:3px; gap:7px }
+  .workspaceRow small { font-size:11.5px }
+  .workspaceRow svg:last-child { display:none }
+}
+@media(max-width:540px) {
+  .compactTool { gap:5px; font-size:13px; padding:0 6px }
+  .composer .toolRow { gap:3px }
+  .composer .addTools { margin:0 2px }
+  .composer .inlineSkill { --controls:180px; max-width:calc(100% - var(--controls)) }
+  .composer .inlineSkill .file button:first-child { font-size:13px; gap:5px; padding-left:6px }
+  .composer .inlineSkill .file button:last-child { padding-inline:5px }
+  .composer .inlineSkill .file button:first-child .truncate { min-width:0 }
+  .toolRow .contextPicker:not(.connected) .tool { font-size:0; width:31px; gap:0; padding:0 }
+  .toolRow .contextPicker:not(.connected) ~ .inlineSkill { --controls:215px }
+  .workspaceRail .brand span { font-size:21px }
+  .app .chat header .depthHint,.app .chat header .privacy svg { display:none }
+  .app header .privacy { font-size:12.5px }
+  .app main.chat header { gap:0; padding-inline:8px }
+  .app main.chat header .model { font-size:13px; gap:4px }
+  .app main.chat header .icon { width:30px }
+}
+@media(max-width:410px) {
+  .chatTools:has(.inlineSkill) .compactTool svg { display:none }
+  .composer .inlineSkill { --controls:157px }
+  .toolRow .contextPicker:not(.connected) ~ .inlineSkill { --controls:192px }
+  .app main.chat header .privacy:not(.webOn) { font-size:0; gap:0 }
+  .app main.chat header .privacy:not(.webOn) svg { display:block }
+  .app main.chat header .privacy.webOn { font-size:11.5px; padding-inline:2px }
+  .app main.home header .depthHint { display:none }
+  .app main.home header .model { gap:4px; font-size:13px }
+  .app main header .model { padding-inline:4px }
+  .app main header .icon { width:30px }
+  .workspaceSummary { font-size:12px }
+  .homeItems { margin-inline:0 }
+}
+@media(min-width:356px) and (max-width:380px) {
+  .toolRow .contextPicker:not(.connected) ~ .inlineSkill .file button:first-child svg { display:none }
+}
+@media(max-width:355px) {
+  .workspaceRow small { display:none }
+  .workspaceTitle .bird { width:45px }
+  .workspacePicker h1 { font-size:22px }
+  .itemHeader [role=tablist] { gap:14px }
+  .app main.home header .privacy svg { display:none }
+  .toolRow .contextPicker:not(.connected) ~ .inlineSkill {
+    order:-1; max-width:100%; flex:0 0 100%; display:flex; margin-bottom:4px;
+  }
+}
+@media(max-height:755px) {
+  .workspaceHome .workspace { padding-block:16px 65px }
+  .workspaceHome .landscape { height:25dvh; opacity:.65; mask-image:linear-gradient(transparent,#000 74%) }
+  .workspaceTitle { margin-bottom:16px }
+  .homeItems { margin-top:14px }
+  .workspaceRow { height:36px }
+  .workspaceList { min-height:108px }
+  .workspaceRail { gap:10px; padding-block:11px }
+}
+@media(max-height:575px) {
+  .workspaceRail nav { gap:4px }
+  .workspaceRail nav button.newChat { margin:0 }
+  .workspaceHome .workspace { padding-block:11px 30px }
+}

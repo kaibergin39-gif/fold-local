@@ -11,7 +11,7 @@ export type Project = {commitments:Commitment[]; id:string; name:string; items:E
 export type Snapshot = {background:boolean; projects:Project[]}
 export type ChatScope = {id:string; name:string; memory:boolean}
 export type ProjectChoices = {
-  projects:{id:string; name:string; files:number; memories:number}[]
+  projects:{id:string; name:string; files:number; memories:number; empty?:boolean}[]
   semantic:boolean
 }
 

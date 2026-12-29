@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises'
 import {expect, test} from '@playwright/test'
 import {strFromU8, unzipSync} from 'fflate'
+import { fromLibrary } from './navigation'
 
 test('reviewed connector results export locally as editable text with references, no active links', async ({page}) => {
   const rows = Array.from({length:42},(_,i) => 'Record ' + i + ' · €540 · Quote sheet row ' + (i + 2))
@@ -13,7 +14,7 @@ test('reviewed connector results export locally as editable text with references
 
   await page.goto('/')
   const button = (name:string) => page.getByRole('button',{name,exact:true})
-  await page.getByRole('button',{name:/^Connectors/}).first().click()
+  await fromLibrary(page,'Connectors')
   await page.getByLabel('Start date').fill('2027-01-08')
   await page.getByLabel('Weekdays to move').fill('1')
   await button('Review inputs').click()

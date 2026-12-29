@@ -8,6 +8,7 @@ import type { Review } from './Commitments'
 import type { ActionItem } from './ActionItems'
 import { ResearchApproval } from './Research'
 import { actionPrompt, prompts } from './prompts'
+import type { WorkspaceTarget } from './Projects'
 import { conversationText, type ChatScope } from './projectApi'
 export const ConnectorsPanel=lazy(()=>import('./Connectors').then(m=>({default:m.ConnectorsPanel})))
 
@@ -31,6 +32,7 @@ export const labels = {
 
 interface Props {
   chooseChat: (scope:ChatScope) => void
+  workspaceTarget?:WorkspaceTarget
   pending?:BudgetReview
   confirmContext:(choice:'compact'|'latest')=>void
   selection?:string
@@ -89,7 +91,7 @@ export function Modal({heading, close, children,wide}: {heading: string; close: 
   </dialog>
 }
 
-export function Panels({panel, dismiss, chats, select, insert, state, think, setThink, detail, setDetail, dark, setDark, researchDraft, approveResearch, busy,
+export function Panels({panel, workspaceTarget, dismiss, chats, select, insert, state, think, setThink, detail, setDetail, dark, setDark, researchDraft, approveResearch, busy,
   scenery, setScenery, clear, confirm, current, insertLocal, attachLocal, chooseChat, review, reviewItems, draftTasks, openDraft, selection, pending, confirmContext}: Props) {
   const [query, setQuery] = useState('')
   const depth = <div className="depthChoice">
@@ -129,6 +131,7 @@ export function Panels({panel, dismiss, chats, select, insert, state, think, set
     </>}
     <Suspense fallback={<p role="status">Opening…</p>}>
       {project && <ProjectsPanel initial={panel==='schedules'?'schedule':panel==='saveProject'?'save':'library'}
+        workspaceTarget={panel==='projects'||panel==='schedules'?workspaceTarget:undefined}
         chooseChat={busy ? undefined : chooseChat} chatName={title(snapshot)} chatText={conversationText(snapshot)}
         chatScope={current.project} review={panel==='review'?review:undefined} onDraft={draftTasks} insert={insertLocal} attach={attachLocal}/>}
       {panel==='workflows' && <WorkflowsPanel initial={current.draft || current.file?.text || ''} insert={openDraft} onReview={reviewItems} close={dismiss}/>}

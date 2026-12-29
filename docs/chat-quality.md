@@ -20,7 +20,7 @@ These are spot checks from the installed Neutrino-2 on the Mac. Wording and gene
 1. Paste “Summarize https://en.wikipedia.org/wiki/Apollo_11” in ordinary chat and press Send. Select **Review web request**. Check the URL in the blue field and press Send again.
 2. Expand **Sources** and select **View selected passages**. Compare the summary against the names, dates, roles and events in the evidence.
 3. Select **Ask this page**. The composer should show **Local copy**. Ask “Who said ‘Contact light!’ and what happened immediately afterward? Answer in two sentences.” The app selects new passages in the copy already in the tab.
-4. To compare depth, try the recurring meetings prompt in a new chat at each setting. Look for an answer that explains decisions and gives a useful example. Length alone is a poor measure of quality.
+4. Open **Neutrino-2 → Answer depth** in the header. Try the recurring meetings prompt in a new chat at each setting. Look for an answer that explains decisions and gives a useful example. Length alone is a poor measure of quality.
 
 ## Limits
 

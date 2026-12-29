@@ -150,7 +150,7 @@ export function Skills({selected,custom,file,defaults,overridden,apply,setCustom
   return <section className="skillLibrary" aria-label="Skill library">
     <div className="skillScope">
       {defaults ? <p><b>Default skills</b> stay on in this chat and all new local chats. Other chats with their own selections keep them.</p>
-        : <p><b>This chat</b> keeps your selection across replies. Change defaults in the sidebar.</p>}
+        : <p><b>This chat</b> keeps your selection across replies. Change defaults in Library → Skills.</p>}
       {!defaults && overridden && !preview && <button className="outline" disabled={!!busy}
         onClick={()=>run('Restoring defaults…',signal=>apply(undefined,signal))}>Use defaults</button>}
     </div>

@@ -1,6 +1,7 @@
 import {expect, test, type Page, type APIRequestContext} from '@playwright/test'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
+import { fromComposer } from './navigation'
 
 const secret='Temporary passphrase for tests'
 
@@ -209,7 +210,7 @@ test('first meeting can create its own vault and reopen only reviewed actions in
       expect(body.project).toBeUndefined()
       return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({actions})+'\n{"done":true}\n'})
     })
-    await button('Try a meeting').click()
+    await fromComposer(page,'Try a meeting')
     await button('Send message').click()
     await button('Review & save tasks').click()
     await page.getByLabel('Vault passphrase').fill(secret)

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fromLibrary, recentChats } from './navigation'
 
 const file = (name:string, body:string) => ({name,mimeType:'text/plain',buffer:Buffer.from(body)})
 const sample = file('SKILL.md', [
@@ -26,9 +27,9 @@ async function submit(page:Page, prompt:string, n:number) {
   await expect(page.getByText('Local answer '+n,{exact:true})).toBeVisible()
 }
 
-test('sidebar defaults persist until changed, with independent opt-outs in each chat', async ({page})=>{
+test('library defaults persist until changed, with independent opt-outs in each chat', async ({page})=>{
   const calls=await capture(page)
-  await button(page,'Skills').click()
+  await fromLibrary(page,'Skills')
   const modal=dialog(page)
   await expect(modal.getByRole('checkbox')).toHaveCount(15)
   await modal.getByRole('searchbox').fill('writing-plans')
@@ -59,7 +60,8 @@ test('sidebar defaults persist until changed, with independent opt-outs in each 
   await expect(page.locator('.attachedSkills .file')).toHaveCount(2)
   await submit(page,'Consider another project.',4)
   expect(calls[3].skills).toEqual([{id:'superpowers/writing-plans'},{id:'superpowers/brainstorming'}])
-  await button(page,'Plan a weekend event.').click()
+  const chats=await recentChats(page)
+  await chats.getByRole('button',{name:'Plan a weekend event.',exact:true}).click()
   await expect(page.locator('.attachedSkills')).toHaveText('Writing plans')
   await button(page,'Remove skill Writing plans').click()
   await submit(page,'One without skills.',5)
@@ -71,7 +73,7 @@ test('sidebar defaults persist until changed, with independent opt-outs in each 
   await expect(page.locator('.attachedSkills .file')).toHaveCount(2)
   await submit(page,'Check after refresh.',6)
   expect(calls[5].skills).toEqual(calls[3].skills)
-  await button(page,'Skills').click()
+  await fromLibrary(page,'Skills')
   await button(page,'Deselect Writing plans').click()
   await button(page,'Deselect Brainstorming').click()
   await button(page,'Save defaults').click()
@@ -93,11 +95,12 @@ test('chat skills persist through Go deeper and switching chats without becoming
   await page.getByRole('button',{name:/^New chat/}).click()
   await submit(page,'An unrelated question.',3)
   expect(calls[2].skills).toBeUndefined()
-  await button(page,'Skills').click()
+  await fromLibrary(page,'Skills')
   await dialog(page).getByRole('checkbox',{name:'Select Writing plans'}).check()
   await button(page,'Save defaults').click()
   await expect(page.locator('.attachedSkills')).toHaveText('Writing plans')
-  await button(page,'Design a dashboard.').click()
+  const chats=await recentChats(page)
+  await chats.getByRole('button',{name:'Design a dashboard.',exact:true}).click()
   await expect(page.locator('.attachedSkills')).toHaveText('Brainstorming')
   await submit(page,'Pick a design.',4)
   expect(calls[3].skills).toEqual(calls[1].skills)
@@ -135,7 +138,7 @@ test('custom Markdown needs review, supports a separate reference and stays in t
 
 test('unsaved defaults carry across new local chats only in this tab',async ({page})=>{
   const calls=await capture(page)
-  await button(page,'Skills').click()
+  await fromLibrary(page,'Skills')
   await dialog(page).locator('input[type=file]').setInputFiles(sample)
   await button(page,'Select skill').click()
   await button(page,'Save defaults').click()
@@ -208,7 +211,14 @@ test('small screens keep the composer and skill chooser usable',async ({page})=>
     await button(page,'Choose skills').click()
     await expect(dialog(page).getByRole('checkbox')).toHaveCount(15)
     expect(await dialog(page).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
-    await button(page,'Cancel').click()
+    await dialog(page).getByRole('checkbox',{name:'Select Brainstorming'}).check()
+    await button(page,'Attach skills').click()
+    await expect(button(page,'Remove skill Brainstorming')).toBeVisible()
+    expect(await row.evaluate(el=>el.scrollWidth-el.clientWidth),width+'px').toBeLessThanOrEqual(1)
+    if(width>=375) {
+      const name=button(page,'Choose skills').locator('.truncate')
+      expect(await name.evaluate(el=>el.scrollWidth-el.clientWidth),width+'px').toBeLessThanOrEqual(1)
+    }
   }
 })
 

@@ -1,6 +1,6 @@
 # Local workflows and quality tests
 
-Choose **Workflows** in Fold. The source box starts with your unsent chat draft or, if that is empty, the text of the current attachment. Check the contents before running. You can paste different text, append a document with **Add document**, or use **Try example** when the box is empty. The combined limit is 24,000 characters. For files choose TXT, MD, CSV, DOCX or PDF with selectable text, up to 5 MiB each.
+Choose **Workflows → Guided workflows** on the home screen or **Library → Workflows** in the sidebar. The source box starts with your unsent chat draft or, if that is empty, the text of the current attachment. Check the contents before running. You can paste different text, append a document with **Add document**, or use **Try example** when the box is empty. The combined limit is 24,000 characters. For files choose TXT, MD, CSV, DOCX or PDF with selectable text, up to 5 MiB each.
 
 | Workflow | What happens | What you get |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Expand the check count to see what ran. Review important statements against the 
 
 ## Run the installed model tests
 
-Choose **Workflows → Tests → Run tests**. The suite sends an empty request to the local test endpoint, so it never includes your current draft. It runs one synthetic input per workflow through the same analysis, writing and check steps. It can take several minutes. Expand each result to see the test input, draft and score details.
+Choose **Library → Workflows → Tests → Run tests**. The suite sends an empty request to the local test endpoint, so it never includes your current draft. It runs one synthetic input per workflow through the same analysis, writing and check steps. It can take several minutes. Expand each result to see the test input, draft and score details.
 
 - Meeting checks that the name, task and day survived and that the deadline appeared once.
 - Brief checks that the reduction and percentage survived in 15 words or fewer.

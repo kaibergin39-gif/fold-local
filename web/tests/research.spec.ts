@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { fromComposer, fromLibrary } from './navigation'
 
 const origin = 'http://127.0.0.1:8765'
 const topic = 'City transport planning'
@@ -71,11 +72,11 @@ async function setup(page: Page, firstRun?: Promise<void>) {
 test('budget editing, cancel, close and Escape never start a lookup', async ({page}) => {
   const {button, dialog, local, field, approve, calls, unexpected} = await setup(page)
   await local.fill('A private draft')
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await expect(field).toHaveValue('')
   await button('Cancel').click()
   await local.evaluate(el=>(el as HTMLTextAreaElement).setSelectionRange(10,15))
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await expect(field).toHaveValue('')
   await dialog.getByRole('button',{name:/Use selected text/}).click()
   await expect(field).toHaveValue('draft')
@@ -95,14 +96,14 @@ test('budget editing, cancel, close and Escape never start a lookup', async ({pa
   await expect(approve).toBeEnabled()
   await button('Cancel').click()
   await expect(dialog).toHaveCount(0)
-  await button('Research').click()
+  await fromLibrary(page,'Research')
   await expect(field).toHaveValue('')
   await field.fill(topic)
   await field.press('Enter')
   await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await button('Research').click()
+  await fromLibrary(page,'Research')
   await button('Close dialog').click()
   await expect(local).toHaveValue('A private draft')
   expect(calls).toEqual([])
@@ -125,7 +126,7 @@ test('one approved topic produces a cited report, preserves the private draft an
     name:file.name, mimeType:'text/plain', buffer:Buffer.from(file.text),
   })
   await expect(page.locator('.composer .file')).toContainText(file.name)
-  await button('Research').click()
+  await fromLibrary(page,'Research')
   await expect(field).toHaveValue('')
   await field.fill('  City  transport\nplanning  ')
   await button('Increase searches').click()
@@ -195,7 +196,7 @@ test('stop aborts the active request and review requires fresh approval', async 
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
   const {button, field, approve, jobs, unexpected} = await setup(page, pending)
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await field.fill(topic)
   await button('Quick').click()
   await approve.click()
@@ -223,6 +224,8 @@ test('stop aborts the active request and review requires fresh approval', async 
 test('narrow screens keep the approval and report controls reachable', async ({page}) => {
   await page.setViewportSize({width:375, height:720})
   const {button, field, approve, dialog, jobs, unexpected} = await setup(page)
+  await expect(button('Add files and tools')).toBeInViewport({ratio:1})
+  await button('Add files and tools').click()
   await expect(button('Research topic')).toBeInViewport({ratio:1})
   await button('Research topic').click()
   await field.fill(topic)
@@ -244,7 +247,7 @@ test('a long report opens at the budget and remains there after the composer res
     {progress:{label:'Comparing sources'},usage:{searches:1,pages:1}},
     {sources},{text:long},{done:true},
   ])))
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await field.fill(topic)
   await approve.click()
   await expect(button('Download report')).toBeVisible()
@@ -267,7 +270,7 @@ test('a report can be navigated and citations checked locally without leaving th
       sources[1],{...sources[1],url:'https://example.net/unused'}]},
     {text:content},{done:true},
   ])))
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await field.fill(topic)
   await approve.click()
   await expect(button('Cites 1 page and 1 search excerpt')).toBeVisible()
@@ -308,7 +311,7 @@ test('evidence notes remain labeled even after a coverage warning',async ({page}
   await page.route('**/api/research',route=>route.fulfill(stream([
     {sources},{text:'### Unresolved comparison\n\nNo data for rail.\n\n## Evidence digest\n\nBus survey [2].'},{done:true},
   ])))
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await field.fill(topic)
   await approve.click()
   await expect(page.locator('.researchStatus')).toContainText('Research notes')
@@ -339,7 +342,7 @@ test('writing progress and elapsed time remain visible, then the timer stops',as
     }
   })
   const {button,field,approve,unexpected}=await setup(page)
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await field.fill(topic)
   await approve.click()
   await expect(page.locator('.activity summary')).toContainText('Writing report')
@@ -360,7 +363,7 @@ test('Deep Research keeps its own editable budget and sends only the reviewed to
   await page.setViewportSize({width:375,height:720})
   const {button,dialog,field,local,approve,jobs,calls,unexpected}=await setup(page)
   await local.fill('A private draft for work')
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await expect(button('Short report')).toHaveAttribute('aria-pressed','true')
   await button('Quick').click()
   await button('Deep Research').click()
@@ -419,7 +422,7 @@ async function startDeepStream(page:Page) {
     }
   },[{...sources[0],excerpt:'Long-term planning. '.repeat(400)},sources[1]])
   const app = await setup(page)
-  await app.button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await app.button('Deep Research').click()
   await app.field.fill(topic)
   await app.approve.click()
@@ -496,7 +499,7 @@ test('Deep Research distinguishes limited evidence and a lost connection from a 
     {sources},{text:section},
     ...disconnected ? [] : [{text:'\n\n### Research limits\n\nThere was too little page text.'},{done:true}],
   ])))
-  await button('Research topic').click()
+  await fromComposer(page,'Research topic')
   await button('Deep Research').click()
   await field.fill(topic)
   await approve.click()

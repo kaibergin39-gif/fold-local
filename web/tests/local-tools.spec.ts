@@ -1,5 +1,6 @@
 import {expect, test, type Page} from '@playwright/test'
 import {strToU8, zipSync} from 'fflate'
+import { fromComposer } from './navigation'
 
 function workbook(name:string, amount:number) {
   const values=[['Item','Cost'],['Desks',3200],['Chairs',amount],['Delivery',amount===1400?200:480]]
@@ -121,7 +122,7 @@ test('corporate permission notice is purely informational and has no access path
     outside.push(r.request().url());return r.abort()
   })
   await page.goto('/')
-  await button('Local tools').click()
+  await fromComposer(page,'Local tools')
   await button('Apps').click()
   await page.getByRole('button',{name:/Microsoft 365 · Softeria/}).click()
   const notice=page.getByRole('dialog',{name:'Ask IT before connecting'})
@@ -137,7 +138,7 @@ test('corporate permission notice is purely informational and has no access path
 test('supplier workflow approves each pair independently before creating a private draft',async({page})=>{
   const {button,posts}=actions(page)
   await page.goto('/')
-  await button('Local tools').click()
+  await fromComposer(page,'Local tools')
   const modal=page.getByRole('dialog',{name:'Local tools'})
   await modal.getByRole('button',{name:'Workflows',exact:true}).click()
   await page.getByRole('button',{name:/Review a supplier change/}).click()

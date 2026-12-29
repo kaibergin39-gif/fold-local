@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { fromLibrary, recentChats } from './navigation'
 
 const notes = 'Lena will share the agenda on Tuesday.'
 const draft = 'Hi team,\nLena will share the agenda on Tuesday.'
@@ -28,7 +29,7 @@ async function setup(page:Page, events:object[]=success) {
       body:events.map(event => JSON.stringify(event) + '\n').join('')})
   })
   await page.goto('/')
-  await page.getByRole('button',{name:/^Workflows/}).first().click()
+  await fromLibrary(page,'Workflows')
   const modal = page.getByRole('dialog',{name:'Workflows'})
   const button = (name:string) => modal.getByRole('button',{name, exact:true})
   const text = modal.getByRole('textbox')
@@ -122,13 +123,14 @@ test('copy and new draft keep the source notes separate and preserve the origina
   await button('Close dialog').click()
   const original='Private transcript, do not forward. '+notes
   await page.getByLabel('Message Fold').fill(original)
-  await page.getByRole('button',{name:'Workflows',exact:true}).click()
+  await fromLibrary(page,'Workflows')
   await button('Run workflow').click()
   await button('Copy email').click()
   await expect(page.locator('body')).toHaveAttribute('data-clip',draft)
   await button('Use draft in chat').click()
   await expect(page.getByLabel('Message Fold')).toHaveValue(draft)
-  await page.getByText('Draft · Original notes',{exact:true}).click()
+  const chats=await recentChats(page)
+  await chats.getByText('Draft · Original notes',{exact:true}).click()
   await expect(page.getByLabel('Message Fold')).toHaveValue(original)
   expect(unexpected).toEqual([])
 })

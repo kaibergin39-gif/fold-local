@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fromLibrary } from './navigation'
 
 async function open(page:Page) {
   const origin=new URL(test.info().project.use.baseURL!).origin
@@ -11,7 +12,7 @@ async function open(page:Page) {
     if (request.method() === 'POST') operations.push(url.pathname)
   })
   await page.goto('/')
-  await button(/^Connectors/).first().click()
+  await fromLibrary(page,'Connectors')
   await expect(page.getByRole('dialog')).toBeVisible()
   return {button,operations,remote}
 }

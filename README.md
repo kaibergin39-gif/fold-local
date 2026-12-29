@@ -4,18 +4,18 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 
 [Install Fold](#install) · [Models](#models-and-framework) · [Try it](#try-it) · [Agent mode](#agent-mode) · [Skills](#skills) · [MCP connectors](#mcp-connectors) · [Microsoft 365](#microsoft-365-and-softeria) · [Privacy](#privacy)
 
-<img src="docs/previews/project-chat.png" alt="Fold answering a question with citations from a project file and a saved memory" width="720">
+<img src="docs/previews/workspace.png" alt="Fold Workspace with a sample Studio launch project, Brainstorming active and three saved chats" width="840">
 
 ## What you can do
 
 | Feature | How it works |
 | --- | --- |
-| Chat and writing | Draft, rewrite, translate or summarize. Choose **Brief**, **Balanced** or **Detailed**, or turn on **Think** for more reasoning time. |
+| Chat and writing | Draft, rewrite, translate or summarize. Open **Neutrino-2** for **Brief**, **Balanced** or **Detailed** answers, or turn on **Think** for more reasoning time. |
 | Documents and tools | Attach TXT, Markdown, CSV, DOCX or text-based PDF files. Search passages, count words and run calculations. |
 | [Skills](docs/skills.md) | Choose from 15 [Superpowers](docs/superpowers/README.md) skills or import your own. Save defaults across local chats and override them in individual conversations. |
 | [Action items](docs/previews/actions.png) | Turn meeting notes into an editable checklist with owners, deadlines and source quotes. Export CSV, save selected tasks in an encrypted project, set reminders and draft follow-ups. |
-| [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open citations to check the original text. |
-| [Web and research](docs/previews/research-report.png) | Search, render JavaScript with Playwright or follow relevant links with Agent Browser. Approve a budget for a [short report](docs/research-example.md) or [Deep Research](docs/quality.md#deep-research), inspect citations and export Markdown. |
+| [Projects and memory](docs/projects.md) | Search one encrypted project’s files, saved chats and personal notes by meaning or keyword. Choose writing preferences and open [citations](docs/previews/project-chat.png) to check the original text. |
+| [Web and research](docs/previews/research-report.png) | Search, render JavaScript with Playwright or follow relevant links with Agent Browser. Open **+ → Research** to approve a budget for a [short report](docs/research-example.md) or [Deep Research](docs/quality.md#deep-research), inspect citations and export Markdown. |
 | [Agent mode](docs/agent-mode.md) | Connect local models, MCP tools, projects and skills with web browsing, Deep Research, decisions and human review. |
 | [Agent Inbox](docs/agent-mode.md#schedule-a-workflow) | Schedule a workflow, review pending requests and search results from background runs. |
 | [Activity log](docs/agent-mode.md#activity-log) | Search by action, tool, date or outcome. Keep activity in this tab or enable encrypted history. |
@@ -23,7 +23,7 @@ Fold is a private AI assistant for Apple silicon Macs. It runs in your browser a
 | [MCP connectors](#mcp-connectors) | Run 13 read-only tools in chat. Compare Excel sheets and documents, read scans, plan meetings and export Word or PowerPoint files. |
 | [Schedules](docs/projects.md#schedule-an-offline-task) | Run reminders, project questions or workflows once, daily or weekly while your Mac is awake, Fold is running and the vault is unlocked. |
 | [Voice](docs/voice.md) | Dictate a message or transcribe a recording with timestamps. Turn selected passages into meeting notes. |
-| [Images](docs/previews/rendered.png) | Generate images from a prompt or edit a reference image. Chat pauses during rendering to free memory. |
+| [Images](docs/previews/rendered.png) | Choose **Library → Create image** to generate from a prompt or edit a reference image. Chat pauses during rendering to free memory. |
 
 ## Models and framework
 
@@ -57,9 +57,11 @@ Double-click **Stop Fold.command** to shut down Fold. Next time, double-click **
 
 ## Try it
 
-1. Choose **Try a meeting** and press **Return**. For your own notes, choose **Action items** and paste or attach them.
+[**My workspace**](docs/previews/home.png) brings **Chats**, **Files** and **Workflows** together. Click the heading to choose a project. **Back to workspace** keeps that project selected. **New chat** starts without one. Use **Chats** in the sidebar for conversations across this tab or press **⌘K** to search.
+
+1. In the message box, open **+** (Add files and tools), choose **Try a meeting** and press **Return**. For your own notes, choose **+ → Action items** and paste or attach them.
 2. Check the source quotes and choose **Review & save tasks**. Reopen them under **Projects → Actions** and choose **Draft follow-up**.
-3. To reuse files and preferences across chats, choose **Project**, create an encrypted vault and add a file or memory. Select **Use project in chat**. You can switch **Personal memory** off independently.
+3. Open **Projects** to create or unlock your encrypted vault. Add a file or memory, then choose **Use project in chat**. Click the project name to switch **Personal memory** off independently.
 4. Choose **Web** to see [Page reader](docs/previews/browser-reader.png) below the search field. Leave **Text only** selected for keyword searches or simple pages. For a public HTTPS link, choose **Render · Playwright** to run JavaScript or **Follow links · Agent Browser** to explore up to two additional pages on the same site. [Browser controls and limits](docs/agent-mode.md#browser-controls)
 
 ## Agent mode
@@ -68,25 +70,25 @@ Open **Agent mode** in the sidebar and choose **Run workflow → Approve and run
 
 [![Fold’s node editor showing meeting notes branching into a follow-up email or a recap](docs/previews/agent-mode.png)](docs/previews/agent-mode.png)
 
-Choose **Library → Explore a site** to try Agent Browser on Python documentation, **Web briefing** to summarize one page, or **Deep Research report** to compare sources. Approve each public request when prompted. Files and earlier steps stay on your Mac.
+In the editor’s **Library**, choose **Explore a site** to try Agent Browser on Python documentation, **Web briefing** to summarize one page, or **Deep Research report** to compare sources. Approve each public request when prompted. Files and earlier steps stay on your Mac.
 
 **Save** encrypts a reusable template without run inputs or approvals. **Schedule** saves a separate encrypted copy with the inputs. Keep Fold running on an awake Mac with the vault unlocked. Open **Agent Inbox** for decisions, approvals and results. See the [node editor guide](docs/agent-mode.md).
 
-**Activity log** searches actions, tools, dates, labels and outcomes. History stays in the tab by default. Choose **Encrypted** to keep future activity, including background runs, or **Paused** to stop logging. **Include task titles** is a separate opt-in that can save private text. See [what gets recorded](docs/agent-mode.md#activity-log).
+Open **Library → Activity log** in the sidebar to search actions, tools, dates, labels and outcomes. History stays in the tab by default. Choose **Encrypted** to keep future activity, including background runs, or **Paused** to stop logging. **Include task titles** is a separate opt-in that can save private text. See [what gets recorded](docs/agent-mode.md#activity-log).
 
 ## Skills
 
-Open **Skills** in the sidebar, pick up to three skills and choose **Save defaults**. They stay active across replies and new local chats. Try **Brainstorming** with “Help me design a team dashboard” to start with a clarifying question.
+Open **Library → Skills**, pick up to three skills and choose **Save defaults**. They stay active across replies and new local chats. Try **Brainstorming** with “Help me design a team dashboard” to start with a clarifying question.
 
-The chips above your message show what’s active. Use **Skills** beside **Attach** to customize just this chat, or click a chip’s × to turn it off here. Choose **Use defaults** to rejoin your usual selection.
+The message box shows active skills by name. Click **Skills** or the active skill’s name to customize this chat. Click **×** beside a skill to turn it off here, or **Use defaults** to restore your usual selection.
 
-To try your own instructions, choose **Import skill** for a Markdown or text file, or drop `SKILL.md` onto the message box. Review the instructions, choose **Select skill**, then **Attach skills** in chat or **Save defaults** in the sidebar. The [weekly update example](docs/weekly-update.skill.md) turns rough notes into **Done**, **Blocked** and **Next**.
+To try your own instructions, choose **Import skill** for a Markdown or text file, or drop `SKILL.md` onto the message box. Review the instructions, choose **Select skill**, then **Attach skills** in chat or **Save defaults** in **Library → Skills**. The [weekly update example](docs/weekly-update.skill.md) turns rough notes into **Done**, **Blocked** and **Next**.
 
 Fold remembers built-in defaults in this browser. Imported skills stay in the tab unless you unlock **Projects** and choose **Save encrypted**. Encrypted defaults pause when you lock the vault and return on unlock. Skills can’t run scripts or grant tool permissions.
 
 ## MCP connectors
 
-Fold includes three local Model Context Protocol (MCP) servers. Try **“Compare two Excel quotes”** in chat, or open **Tools** to choose a tool. Select both workbooks, match rows by item ID and pick the amount column. Choose **Review inputs → Allow once**, then ask which items explain the difference.
+Fold includes three local Model Context Protocol (MCP) servers. Try **“Compare two Excel quotes”** in chat, or open **+ → Local tools**. Select both workbooks, match rows by item ID and pick the amount column. Choose **Review inputs → Allow once**, then ask which items explain the difference.
 
 | Local tools | What you can do |
 | --- | --- |
@@ -94,15 +96,15 @@ Fold includes three local Model Context Protocol (MCP) servers. Try **“Compare
 | Documents | Find passages in one or several files, compare revisions by line, check Apple Vision OCR from a photo or PDF page, or read a saved `.eml` without inbox access. |
 | Planning | Move deadlines, count weekdays, compare time zones and find gaps in an exported `.ics` calendar. |
 
-**Connectors → Workflows** combines tools to review a supplier change, prepare a project reply or plan a call. Approve each step separately. Insert the result into an editable chat draft or download an unencrypted Word or PowerPoint file.
+Open **Library → Connectors → Workflows** to review a supplier change, prepare a project reply or plan a call. Approve each step separately. Insert the result into an editable chat draft or download an unencrypted Word or PowerPoint file.
 
-**Connectors → Permissions** lets you revoke a tool’s access. Optional tab grants expire after 30 minutes of inactivity or on refresh. Changing a selected file, sheet or corrected scan requires fresh approval.
+**Library → Connectors → Permissions** lets you revoke a tool’s access. Optional tab grants expire after 30 minutes of inactivity or on refresh. Changing a selected file, sheet or corrected scan requires fresh approval.
 
-**Connectors → Apps** offers local Calendar and Reminders reads with separate macOS permission, selected Notes exports and local Zotero search or CSL JSON import. Online lookups show the outgoing requests before you approve them. Crossref receives selected DOIs, and GitHub receives public repository searches for merged pull requests and open issues. See the [connector guide](docs/connectors.md) for limits and examples.
+**Library → Connectors → Apps** offers local Calendar and Reminders reads with separate macOS permission, selected Notes exports and local Zotero search or CSL JSON import. Online lookups show the outgoing requests before you approve them. Crossref receives selected DOIs, and GitHub receives public repository searches for merged pull requests and open issues. See the [connector guide](docs/connectors.md) for limits and examples.
 
 ### Microsoft 365 and Softeria
 
-**Disabled in Fold.** [Softeria](https://github.com/Softeria/ms-365-mcp-server) is a third-party MCP server that can access Outlook and Teams through Microsoft Graph. Fold doesn’t install or start it. **Connectors → Apps → Microsoft 365 · Softeria** opens a notice only. It never signs you in or requests access.
+**Disabled in Fold.** [Softeria](https://github.com/Softeria/ms-365-mcp-server) is a third-party MCP server that can access Outlook and Teams through Microsoft Graph. Fold doesn’t install or start it. **Library → Connectors → Apps → Microsoft 365 · Softeria** opens a notice only. It never signs you in or requests access.
 
 **Ask IT before connecting if you use a corporate network, managed Mac or work account.** Even read-only access can expose mailbox contents (`Mail.Read`) and Teams chats (`Chat.Read`). [Microsoft’s recommended policy](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/manage-app-consent-policies#microsoft-recommended-user-consent-policy) blocks users from granting those permissions themselves. Your organisation sets the actual policy. Reading Teams channel posts on your behalf requires separate administrator consent for [`ChannelMessage.Read.All`](https://learn.microsoft.com/en-us/graph/permissions-reference#channelmessagereadall).
 

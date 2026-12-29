@@ -1,6 +1,6 @@
 # Agent mode
 
-Open **Agent mode** in Fold’s sidebar to connect local actions and optional public lookups on a canvas. A decision chooses one path based on the previous result. Run it in the editor or schedule it and review the result in **Agent Inbox**.
+Open **Agent mode** in Fold’s sidebar or **Workflows → Agent editor** on the home screen. The editor’s **Library** holds sample workflows and saved templates. Connect local actions and optional public lookups on the canvas. A decision chooses one path based on the previous result. Run it in the editor or schedule it and review the result in **Agent Inbox**.
 
 ![Meeting follow-up in the Fold node editor](previews/agent-mode.png)
 
@@ -89,7 +89,7 @@ The vault accepts 30 agent schedules. Keep tool inputs under 192 KiB total per s
 
 ## Activity log
 
-Open **Activity log** in the sidebar. Try searching for “Deep Research” or a tool name, then filter by date, action or status. Entries describe how Fold was used, including elapsed time, workflow steps, approvals and outcomes where available. By default, entries exclude prompts, responses, file contents, filenames, URLs and project names. Search **Agent Inbox** for report text.
+Open **Library → Activity log** in the sidebar. Try searching for “Deep Research” or a tool name, then filter by date, action or status. Entries describe how Fold was used, including elapsed time, workflow steps, approvals and outcomes where available. By default, entries exclude prompts, responses, file contents, filenames, URLs and project names. Search **Agent Inbox** for report text.
 
 - **This tab** keeps the latest 500 entries in memory until reload, tab close or vault lock.
 - **Encrypted** stores the latest 500 entries in your unlocked vault, including future background activity. Existing tab entries stay in the tab. Add a searchable label to an encrypted entry to find it by topic later.

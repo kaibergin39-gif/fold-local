@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import { fromLibrary } from './navigation'
 
 // All tests use synthetic audio. None request a physical audio device.
 const button = (page:Page,name:string) => page.getByRole('button',{name,exact:true}).first()
@@ -10,7 +11,7 @@ async function open(page:Page, mock=true) {
     await page.route('**/api/voice/status',route => route.fulfill({json:{installed:true}}))
   }
   await page.goto('/')
-  await button(page,'Voice').click()
+  await fromLibrary(page,'Voice')
   await expect(page.getByRole('dialog',{name:'Voice'})).toBeVisible()
 }
 
@@ -55,7 +56,7 @@ test('speech capture stops on discard or close and only sends local PCM on expli
   await button(page,'Close dialog').click()
   await expect.poll(track).toBe('ended')
   expect(calls).toHaveLength(0)
-  await button(page,'Voice').click()
+  await fromLibrary(page,'Voice')
   await page.getByLabel('Spoken language').selectOption('de')
   await button(page,'Record').click()
   await expect(page.getByText('00:01',{exact:true})).toBeVisible()

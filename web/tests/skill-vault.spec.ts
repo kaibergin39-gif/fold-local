@@ -1,6 +1,7 @@
 import {expect, test} from '@playwright/test'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
+import { fromLibrary } from './navigation'
 
 test('encrypted defaults persist across replies and chats, pause on lock and resume after unlock', async ({page, request})=>{
   const child = spawn('.venv/bin/python',['-B','tests/project_server.py'],{
@@ -43,7 +44,8 @@ test('encrypted defaults persist across replies and chats, pause on lock and res
       return token
     }
     async function openSkills(defaults=false) {
-      await button(defaults?'Skills':'Choose skills').click()
+      if (defaults) await fromLibrary(page,'Skills')
+      else await button('Choose skills').click()
       await expect(button('Import skill')).toBeEnabled()
       await expect(panel.getByRole('group',{name:'Superpowers'})).toBeVisible()
     }
